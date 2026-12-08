@@ -1,0 +1,52 @@
+name: macOS Qt build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qt:
+    name: Qt 6 and C17 on Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_ANALYTICS: "1"
+      CMAKE_BUILD_PARALLEL_LEVEL: "3"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install macOS build dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          brew install cmake ninja pkgconf qtbase qtdeclarative glib json-glib pango mlt ffmpeg sdl2-compat
+      - name: Build and test the macOS editor
+        run: bash scripts/macos/build-and-test.sh build/macos-ci
+      - name: Verify the staged macOS application
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/editroom-deployment.XXXXXX")
+          app="$scratch/Editroom QA.app"
+          bash scripts/macos/package-qt.sh --development \
+            build/macos-ci/editroom_qt.app "$app" "$(brew --prefix mlt)"
+          mkdir "$scratch/home"
+          "$(brew --prefix ffmpeg)/bin/ffmpeg" -v error \
+            -f lavfi -i 'testsrc2=s=160x90:r=30:d=1' \
+            -f lavfi -i 'sine=440:d=1' -c:v mpeg4 -c:a aac "$scratch/试片.mp4"
+          program="$app/Contents/MacOS/editroom_qt"
+          env -i HOME="$scratch/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+            "$program" --format-check "$scratch/format" "$scratch/试片.mp4"
+          env -i HOME="$scratch/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+            QT_QPA_PLATFORM=cocoa QT_QUICK_BACKEND=software \
+            SDL_AUDIODRIVER=dummy SDL_AUDIO_DRIVER=dummy \
+            "$program" --smoke-test --smoke-playback "$scratch/format/formats.room"

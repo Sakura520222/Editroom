@@ -1,0 +1,160 @@
+name: Windows release package
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    outputs:
+      label: ${{ steps.version.outputs.label }}
+      sha: ${{ steps.version.outputs.sha }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Ensure the runner has Media Foundation
+        shell: powershell
+        run: |
+          $feature = Get-WindowsFeature -Name Server-Media-Foundation -ErrorAction Stop
+          if (-not $feature.Installed) {
+              $result = Install-WindowsFeature -Name Server-Media-Foundation -ErrorAction Stop
+              if (-not $result.Success -or $result.RestartNeeded -eq 'Yes') {
+                  throw 'The runner must have a working Windows Media Foundation installation.'
+              }
+          }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git make diffutils tar gzip xz curl
+          pacboy: >-
+            gcc:p nasm:p cmake:p ninja:p pkgconf:p gtk4:p json-glib:p
+            libxml2:p sdl2-compat:p libebur128:p adwaita-icon-theme-legacy:p
+            dlfcn:p libiconv:p libexif:p fontconfig:p gdk-pixbuf2:p
+            dav1d:p opus:p libvorbis:p libvpx:p libass:p freetype:p
+            fribidi:p harfbuzz:p zimg:p zlib:p qt6-base:p qt6-declarative:p libarchive:p
+      - name: Identify build revision
+        id: version
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            label=$GITHUB_REF_NAME
+            if [[ ! $label =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$ ]]; then
+              echo "Not a supported version tag: $label" >&2
+              exit 1
+            fi
+            if [[ "$label" == *-* ]]; then
+              IFS=. read -ra identifiers <<< "${label#*-}"
+              for identifier in "${identifiers[@]}"; do
+                if [[ "$identifier" =~ ^0[0-9]+$ ]]; then
+                  echo "Prerelease numbers must not have leading zeros: $label" >&2
+                  exit 1
+                fi
+              done
+            fi
+          else
+            label="dev-${sha:0:12}"
+          fi
+          {
+            printf 'label=%s\n' "$label"
+            printf 'sha=%s\n' "$sha"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build shared LGPL media dependencies
+        env:
+          EDITROOM_BUILD_JOBS: '4'
+        run: bash scripts/windows/build-media-deps.sh build/windows-deps
+      - name: Build and test Editroom against the release libraries
+        env:
+          PACKAGE_LABEL: ${{ steps.version.outputs.label }}
+        run: |
+          set -euo pipefail
+          prefix="$PWD/build/windows-deps/prefix"
+          native_prefix=$(cygpath -am "$prefix")
+          export PATH="$prefix/bin:$PATH"
+          export PKG_CONFIG_PATH="$native_prefix/lib/pkgconfig"
+          version=''
+          if [[ "$PACKAGE_LABEL" == v* ]]; then
+            version="${PACKAGE_LABEL#v}"
+          fi
+          cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DER_WINDOWS_RELEASE=ON \
+            -DER_BUILD_GTK=ON -DER_BUILD_QT=ON \
+            -DFFMPEG_PROGRAM="$native_prefix/bin/ffmpeg.exe" \
+            -DER_APP_VERSION="$version" -DER_UPDATE_REPOSITORY="$GITHUB_REPOSITORY"
+          cmake --build build/release
+          ctest --test-dir build/release --no-tests=error --output-on-failure
+      - name: Package and test without MSYS2 on PATH
+        env:
+          PACKAGE_LABEL: ${{ steps.version.outputs.label }}
+        run: |
+          set -euo pipefail
+          for frontend in gtk qt; do
+            bash scripts/windows/package-windows.sh build/release build/windows-deps "dist/$frontend" "$PACKAGE_LABEL" "$frontend"
+            (cd "dist/$frontend" && sha256sum --check SHA256SUMS.txt)
+          done
+          mv dist/gtk/*.zip dist/qt/*.zip dist/
+          cat dist/gtk/SHA256SUMS.txt dist/qt/SHA256SUMS.txt > dist/SHA256SUMS.txt
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Editroom-windows-x64
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+
+  draft-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Editroom-windows-x64
+          path: dist
+      - name: Create draft with validated assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.label }}
+          BUILD_SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+          tag_sha=$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)
+          [[ "$tag_sha" == "$BUILD_SHA" ]] || { echo 'Tag does not point at tested commit' >&2; exit 1; }
+          cat > release-notes.md <<'EOF'
+          Extract the Windows x64 GTK ZIP and run `bin/editroom.exe`, or
+          extract the Qt preview ZIP and run `bin/editroom_qt.exe`.
+
+          Both builds dynamically use [FFmpeg](https://ffmpeg.org/) under the
+          [LGPLv2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html), MLT and Kvazaar.
+          The Qt preview also dynamically uses [Qt 6](https://www.qt.io/) under the
+          [LGPLv3](https://www.gnu.org/licenses/lgpl-3.0.html).
+          Each download has a corresponding source archive and an entry in SHA256SUMS.txt.
+          EOF
+          release_flags=(--verify-tag --draft --generate-notes --notes-file release-notes.md)
+          if [[ "$TAG" == *-* ]]; then
+            release_flags+=(--prerelease)
+          fi
+          gh release create "$TAG" "${release_flags[@]}" \
+            "Editroom-$TAG-windows-x64.zip" "Editroom-$TAG-media-sources.zip" \
+            "Editroom-$TAG-windows-qt-x64.zip" "Editroom-$TAG-qt-sources.zip" SHA256SUMS.txt

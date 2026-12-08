@@ -1,0 +1,71 @@
+name: Windows C build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: >-
+            gcc:p cmake:p ninja:p pkgconf:p gtk4:p json-glib:p
+            mlt:p ffmpeg:p fftw:p libebur128:p
+      - name: Configure and build C17
+        run: |
+          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/ci
+      - name: Test editing, preview and export
+        run: ctest --test-dir build/ci --no-tests=error --output-on-failure
+
+  qt:
+    name: Qt 6 build and tests
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: >-
+            gcc:p cmake:p ninja:p pkgconf:p qt6-base:p qt6-declarative:p pango:p json-glib:p gdk-pixbuf2:p libarchive:p
+            mlt:p ffmpeg:p fftw:p libebur128:p sdl2-compat:p
+      - name: Configure and build the Qt frontend
+        run: |
+          cmake -S . -B build/ci-qt -G Ninja -DCMAKE_BUILD_TYPE=Release -DER_BUILD_QT=ON -DER_BUILD_GTK=OFF
+          cmake --build build/ci-qt --target editroom_qt
+          cmake --build build/ci-qt
+      - name: Test Qt and the C17 core
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+          QT_FORCE_STDERR_LOGGING: "1"
+        run: |
+          ctest --test-dir build/ci-qt --tests-regex '^editroom_qt_integration$' --no-tests=error --output-on-failure
+          ctest --test-dir build/ci-qt --exclude-regex '^editroom_qt_integration$' --no-tests=error --output-on-failure
