@@ -267,6 +267,16 @@ if(BUILD_TESTING)
     find_program(FFMPEG_PROGRAM NAMES ffmpeg)
     if(FFMPEG_PROGRAM)
         if(ER_BUILD_QT)
+            add_executable(editroom_qt_edit_parity_test tests/qt_edit_parity.cpp)
+            target_link_libraries(editroom_qt_edit_parity_test PRIVATE editroom_qt_controller)
+            add_test(NAME editroom_qt_edit_parity_test COMMAND editroom_qt_edit_parity_test
+                "${FFMPEG_PROGRAM}" "${CMAKE_CURRENT_SOURCE_DIR}")
+            set_tests_properties(editroom_qt_edit_parity_test PROPERTIES TIMEOUT 180
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SDL_AUDIODRIVER=dummy")
+            if(ER_WINDOWS_RELEASE)
+                set_property(TEST editroom_qt_edit_parity_test APPEND PROPERTY ENVIRONMENT
+                    "MLT_REPOSITORY=${MLT_PREFIX}/lib/mlt" "MLT_DATA=${MLT_PREFIX}/share/mlt")
+            endif()
             add_executable(editroom_qt_tests tests/qt_integration.cpp)
             target_link_libraries(editroom_qt_tests PRIVATE editroom_qt_controller Qt6::Network)
             set_target_properties(editroom_qt_tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
