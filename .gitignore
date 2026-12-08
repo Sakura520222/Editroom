@@ -16,3 +16,7 @@ claude_desktop_config.json
 *.key
 secrets*
 dist/
+
+# Retained local artifacts from the previous migration session
+/Testing/
+/format-check-test-0w0CNGW0VA0z/

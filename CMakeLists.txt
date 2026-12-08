@@ -169,6 +169,25 @@ if(BUILD_TESTING)
         set_tests_properties(editroom_gtk_mcp PROPERTIES TIMEOUT 30)
     endif()
     if(ER_BUILD_QT)
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        qt_add_executable(editroom_qt_project_roundtrip tests/qt_project_roundtrip.cpp)
+        target_link_libraries(editroom_qt_project_roundtrip PRIVATE editroom_qt_controller)
+        foreach(project_case interop drive unc relative optional)
+            add_test(NAME editroom_project_${project_case} COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/project_compatibility.py"
+                --runner $<TARGET_FILE:editroom_qt_project_roundtrip> --case ${project_case})
+            set_tests_properties(editroom_project_${project_case} PROPERTIES TIMEOUT 120
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SDL_AUDIODRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+        endforeach()
+        find_program(SWIFTC_PROGRAM NAMES swiftc)
+        if(SWIFTC_PROGRAM)
+            add_test(NAME editroom_project_swift_reference COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/swift_project_reference.py"
+                --root "${CMAKE_CURRENT_SOURCE_DIR}" --work "${CMAKE_CURRENT_BINARY_DIR}/swift-reference"
+                --runner $<TARGET_FILE:editroom_qt_project_roundtrip> --swiftc "${SWIFTC_PROGRAM}")
+            set_tests_properties(editroom_project_swift_reference PROPERTIES TIMEOUT 180
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SDL_AUDIODRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+        endif()
         add_test(NAME editroom_qt_window_smoke COMMAND editroom_qt --smoke-test)
         set_tests_properties(editroom_qt_window_smoke PROPERTIES TIMEOUT 15)
         add_test(NAME editroom_qt_mcp COMMAND editroom_mcp_test $<TARGET_FILE:editroom_qt>)

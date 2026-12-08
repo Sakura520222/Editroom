@@ -54,7 +54,7 @@ jobs:
           msystem: UCRT64
           update: true
           pacboy: >-
-            gcc:p cmake:p ninja:p pkgconf:p qt6-base:p qt6-declarative:p pango:p json-glib:p gdk-pixbuf2:p libarchive:p
+            gcc:p cmake:p ninja:p pkgconf:p python:p qt6-base:p qt6-declarative:p pango:p json-glib:p gdk-pixbuf2:p libarchive:p
             mlt:p ffmpeg:p fftw:p libebur128:p sdl2-compat:p
       - name: Configure and build the Qt frontend
         run: |

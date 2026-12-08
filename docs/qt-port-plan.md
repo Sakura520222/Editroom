@@ -4,7 +4,7 @@
 
 目标是在 Windows 11 x64 复刻仓库内 macOS Swift 版的行为，再以同一套 C++20 / Qt 6 Quick / C17 核心支持 macOS。行为依据为 `Editroom/`、`Editroom/App/SelfTest.swift`，逐项验收见 [功能对照](c-port-parity.md)。不得删除 Swift/Xcode 和 C/GTK 基准，不改变 `.room` / `.cutplay` 语义。
 
-本次接手时已有大量未提交 C、Qt、测试与 CI 实现，并非空白骨架。保留这些实现作为现行基础，不退回最小演示应用。Owner 明确要求直接在 `main` 整理提交，**不新建迁移分支、不 push、不运行远端 CI**；这是对最初 `qt-port` 分支要求的唯一流程变更。接手起点为 `fe9983c`。本次重新验证阶段 1，功能清单中既往的测试记录不等同于本次重新验收或完整迁移完成。
+本次接手时已有大量未提交 C、Qt、测试与 CI 实现，并非空白骨架。保留这些实现作为现行基础，不退回最小演示应用。阶段 1 按 owner 要求直接在 `main` 整理，未新建迁移分支；阶段 2 owner 进一步授权小步提交并 push、运行真实 Actions，覆盖此前“不 push、不运行远端 CI”的限制。接手起点为 `fe9983c`。既往测试记录不等同于本次重新验收或完整迁移完成。
 
 ## 目录与责任边界
 
@@ -139,4 +139,4 @@ Qt smoke passed: platform=windows visible= true exposed= true size= QSize(1280, 
 
 本次已整理的实现提交为 `2ff651f`（C17、Qt Quick 及共享媒体回归基线）与 `bbf9a63`（Windows/macOS CI 和便携发行流程）；随后文档提交收录本计划、版本锁、原有完整功能清单及协作方向。基线提交较大是因为 owner 要求接手并保留整套遗留未提交实现，不是重新编造独立阶段 2–5 的开发历史。平台 shell 脚本通过 `bash -n`，但不等于打包及远端工作流执行通过。
 
-阶段 2 的起点是 Swift 真实工程夹具与路径兼容矩阵，优先补齐功能清单“工程与媒体库”中的双向回读、跨盘符/UNC 和可选字段证明，而不是重写已经存在的 C/Qt 功能。远端 Actions、干净 Windows VM、许可证发布核对和 macOS 的待办保持未勾选。
+阶段 2 使用明确标注的构造夹具，新增 Qt 公共控制器读写及四类重定位 CTest，本机 5/5 通过；实际 Swift Codable 互读接入 macOS CI。首次 Windows 源码 Actions 两 job 已绿，Apple Silicon 首次运行因无 runner 未开始构建。逐字段矩阵、来源、限制和链接见 [阶段 2 工程兼容验收](qt-project-compatibility.md)。真实 Swift GUI 夹具、干净 Windows VM、许可证发布核对及完整 macOS 验收仍未完成。

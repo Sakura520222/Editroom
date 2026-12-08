@@ -6,6 +6,8 @@
 
 ## Qt 迁移进度
 
+- [x] 阶段 2：首次远端 Windows 源码 Actions 的 C/GTK、Qt 两 job 已通过（[48072016896](https://github.com/Sakura520222/Editroom/actions/runs/48072016896)，`1a85f77`）。新增 Qt 公共控制器工程读写与四类路径 CTest，本机 **5/5 通过**。Swift 参考实际执行、构造夹具字段矩阵、离线路径与真实卷/SMB 的边界见 [工程兼容验收](qt-project-compatibility.md)。不代表真实 Swift GUI 样本验收完成。
+
 - [x] 2026-12-08 本次阶段 1 重新验收：沿用遗留实现，在 `main`（owner 明确指定）用新目录 `build/qt-port-stage1` 完成 Qt/GTK 联合源码构建与 **44/44 CTest**；Qt-only 新目录源码构建与原生启动、GTK-only 新目录构建分别通过。原生 Windows/D3D11 窗口为 1280×800，确认 `visible=true`、`exposed=true` 和 `frameSwapped=true` 后退出 0。当前是 UCRT64 开发依赖验证，未重验历史发行 ZIP、真实 Whisper、4K60 或干净系统；远端 CI 未运行。命令、版本锁、EXE 哈希、日志位置、阶段门和后续风险见 [Qt 迁移计划](qt-port-plan.md)。下列较早功能证据保留，不能视为本次全部重新验收。
 - [x] Windows UCRT64 可用 `-DER_BUILD_QT=ON -DER_BUILD_GTK=OFF` 单独构建 Qt 应用。C++20 控制器通过 C ABI 使用当前的 C17 工程与媒体代码。Qt 编辑、撤销重做和 MCP 修改同一个工程，预览线程和导出任务读取对应快照。
 - [x] [Qt 集成测试](../tests/qt_integration.cpp)覆盖中文路径导入、音画联动切分、撤销重做、来回定位时解码画面的变化、播放推进、`.room`/`.cutplay` 读写、工程搬迁后的相对路径、MP4 音画回读和入出点区间导出。Qt 窗口以实际工程启动，已用指针事件验证选择、定位、拖移、修剪和双击放置。
@@ -76,7 +78,8 @@
 - [x] Qt 媒体库可从右键菜单打开原片监看。视频、静帧和纯音频均可打开，带时长的素材可播放、暂停、逐帧和拖动。实际窗口及联动测试验证源片播放时可回到时间线，项目播放头和选中剪辑保持原状态，随后可继续播放项目。工作区切换和当前源文件变化会关闭原片监看。[原片监看测试](../tests/qt_source_preview.cpp) [项目联动测试](../tests/qt_integration.cpp)
 - [x] Qt 在启动、重新聚焦及活动工程期间检查文件变化。Windows 在后台轮询，避免观察器阻挡目录改名。实测新增、稳定替换、整目录改名、离线与再出现、相同大小和时间戳的文件替换，以及撤销后同一磁盘变化不会重复应用。超出观察范围的移动可手动重定位。[素材监测测试](../tests/qt_media_watch.cpp)
 - [ ] 实测 Windows Explorer 与 macOS Finder/Dock 的文件关联和窗口激活，以及 macOS 素材监测。
-- [ ] 跨盘符、UNC 和 Unicode 工作区验证保存、另存和重定位。GLib 路径处理和文件监控承担通用文件行为。macOS 书签作为原有附加字段保留，Windows 同盘更名跟踪需要可验证的文件身份及相对路径策略。
+- [x] 跨盘符、UNC、相对路径、可选字段缺失四类离线重定位进入 CTest：验证目标存在时回退、保存/重开、目标缺失时保留离线路径；Unicode 路径在同一测试覆盖。见 [矩阵与限制](qt-project-compatibility.md)。
+- [ ] 真实跨卷另存、SMB 凭据/权限、Unicode 工作区全流程及 macOS 书签有效性仍待验证。GLib 路径处理和文件监控承担通用文件行为，Windows 同盘更名跟踪需验证文件身份。
 - [ ] 移植 `RELINK`、`RELOAD`、`OPENING`、`IMPORT SHOWN`、`PROMISED FILES`、`REPLACED FILE`、`RELOAD ROTATED`、`FOLDERS`、`MEDIA DELETE`、`PASTE ACROSS` 和历史工程样本。
 
 ## 编辑、时间线与播放

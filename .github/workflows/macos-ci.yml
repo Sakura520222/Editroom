@@ -14,6 +14,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  swift-projects:
+    name: Swift Codable and Qt project interoperability
+    # Standard Intel runner avoids blocking format validation on arm64 capacity.
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_ANALYTICS: "1"
+      QT_QPA_PLATFORM: offscreen
+      SDL_AUDIODRIVER: dummy
+      SDL_AUDIO_DRIVER: dummy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install project test dependencies
+        run: brew install cmake ninja pkgconf qtbase qtdeclarative glib json-glib pango mlt ffmpeg sdl2-compat
+      - name: Compile Qt document runner and execute baseline Swift Codable
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="$(brew --prefix mlt)/lib/pkgconfig:$(brew --prefix ffmpeg)/lib/pkgconfig"
+          cmake -S . -B build/swift-projects -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DER_BUILD_QT=ON -DER_BUILD_GTK=OFF -DBUILD_TESTING=ON \
+            "-DCMAKE_PREFIX_PATH=$(brew --prefix qtbase);$(brew --prefix qtdeclarative);$(brew --prefix)" \
+            "-DSWIFTC_PROGRAM=$(xcrun --find swiftc)"
+          cmake --build build/swift-projects --target editroom_qt_project_roundtrip --parallel 3
+          ctest --test-dir build/swift-projects -R '^editroom_project_' --no-tests=error --output-on-failure -V
+
   qt:
     name: Qt 6 and C17 on Apple Silicon
     runs-on: macos-15
