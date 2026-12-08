@@ -111,7 +111,13 @@ def main():
     source = args.work / "main.swift"
     source.write_text(generate(args.root), encoding="utf-8")
     executable = args.work / "swift-project-reference"
-    subprocess.run([args.swiftc, str(source), "-o", str(executable)], check=True)
+    command = [args.swiftc, str(source), "-o", str(executable)]
+    if sys.platform == "darwin":
+        # Direct Xcode toolchain paths do not always discover the selected SDK.
+        sdk = subprocess.check_output(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
+        command.extend(["-sdk", sdk])
+    subprocess.run(command, check=True)
     subprocess.run([sys.executable, str(args.root / "tests/project_compatibility.py"),
                     "--runner", str(args.runner), "--case", "interop",
                     "--swift-reference", str(executable)], check=True)

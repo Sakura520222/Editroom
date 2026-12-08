@@ -35,6 +35,9 @@ jobs:
         run: |
           set -euo pipefail
           export PKG_CONFIG_PATH="$(brew --prefix mlt)/lib/pkgconfig:$(brew --prefix ffmpeg)/lib/pkgconfig"
+          xcode-select -p
+          xcrun --sdk macosx --show-sdk-path
+          xcrun swiftc --version
           cmake -S . -B build/swift-projects -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DER_BUILD_QT=ON -DER_BUILD_GTK=OFF -DBUILD_TESTING=ON \
             "-DCMAKE_PREFIX_PATH=$(brew --prefix);$(brew --prefix qtbase);$(brew --prefix qtdeclarative)" \
