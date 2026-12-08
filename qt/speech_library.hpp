@@ -1,0 +1,64 @@
+#ifndef EDITROOM_QT_SPEECH_LIBRARY_HPP
+#define EDITROOM_QT_SPEECH_LIBRARY_HPP
+
+#include "transcript_cache.hpp"
+#include "transcription.hpp"
+
+#include <QHash>
+#include <QJsonObject>
+#include <QList>
+#include <QObject>
+#include <QThreadPool>
+
+struct SpeechRuntime {
+    QString cli, model, language;
+    static SpeechRuntime load();
+    bool available() const;
+    void save() const;
+};
+
+struct SpeechAsset {
+    QString id, name, path;
+    double duration = 0;
+    bool hasAudio = false;
+};
+
+class SpeechLibrary final : public QObject
+{
+public:
+    struct Reply {
+        std::optional<QJsonObject> result;
+    };
+
+    SpeechLibrary();
+    ~SpeechLibrary() override;
+    void setDirectory(const QString &directory);
+    QtTranscriptCache cache() const;
+    std::shared_ptr<Reply> transcript(SpeechAsset asset, bool includeWords);
+    std::shared_ptr<Reply> search(QList<SpeechAsset> assets, const QString &shows, const QString &said);
+
+private:
+    struct Request {
+        std::shared_ptr<Reply> reply;
+        SpeechAsset asset;
+        bool includeWords;
+    };
+    struct Recording {
+        TranscriptKey key;
+        QList<Request> requests;
+    };
+
+    void startNext();
+    void deliver(const Transcript *transcript, const QString &error);
+    void recognized(const QString &path);
+
+    QtTranscriptCache cache_;
+    QtTranscription worker_;
+    QThreadPool pool_;
+    QHash<QByteArray, std::shared_ptr<Recording>> records_;
+    QList<std::shared_ptr<Recording>> pending_;
+    std::shared_ptr<Recording> active_;
+    int lookups_ = 0;
+};
+
+#endif

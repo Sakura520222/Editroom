@@ -1,0 +1,81 @@
+#ifndef EDITROOM_QT_MCP_HPP
+#define EDITROOM_QT_MCP_HPP
+
+#include "core.hpp"
+
+extern "C" {
+#include "mcp_server.h"
+}
+
+#include <QByteArray>
+#include <QNetworkAccessManager>
+#include <QSemaphore>
+#include <QString>
+#include <QThreadPool>
+#include <QTimer>
+
+class EditorController;
+class QtExportQueue;
+class SpeechLibrary;
+
+class QtMcp
+{
+public:
+    explicit QtMcp(EditorController &editor);
+    explicit QtMcp(EditorController *editor);
+    ~QtMcp();
+
+    bool start(quint16 port, QString *error);
+    void stop();
+    quint16 port() const;
+    void setEditor(EditorController *editor);
+    SpeechLibrary &speechLibrary() const;
+
+private:
+    static gboolean readState(gpointer self, ErMcpState *state);
+    static void commitEdit(gpointer self, const ErMcpState *state,
+                           ErProject *before, const char *message);
+    static gboolean exportStart(gpointer self, const ErMcpState *state, const ErMcpExportRequest *request,
+                                ErMcpExportStarted *started, GError **error);
+    static void exportJobs(gpointer self, ErMcpExportVisit visit, gpointer data);
+    static gboolean exportCancel(gpointer self, const char *id, GError **error);
+    static gpointer imageStart(gpointer self, const ErMcpState *state, const ErMcpImageRequest *request,
+                               GError **error);
+    static gboolean imagePoll(gpointer job, ErMcpImageResult *result, GError **error);
+    static void imageFree(gpointer job);
+    static gpointer transcriptStart(gpointer self, const ErMcpState *state, const ErAsset *asset,
+                                    gboolean words, GError **error);
+    static gpointer searchMedia(gpointer self, const ErMcpState *state, const char *shows,
+                                 const char *said, GError **error);
+    static gboolean transcriptPoll(gpointer job, JsonNode **result, GError **error);
+    static void transcriptFree(gpointer job);
+    static gpointer importStart(gpointer self, const ErMcpState *state, const char *const *paths, GError **error);
+    static gboolean importPoll(gpointer job, JsonNode **result, GError **error);
+    static void importFree(gpointer job);
+    static gpointer downloadStart(gpointer self, const ErMcpState *state,
+                                  const ErMcpDownloadRequest *request, GError **error);
+    static gboolean downloadPoll(gpointer job, JsonNode **result, GError **error);
+    static void downloadFree(gpointer job);
+    static gpointer captionsStart(gpointer self, const ErMcpState *state,
+                                  const ErMcpCaptionsRequest *request, GError **error);
+    static gboolean captionsPoll(gpointer job, JsonNode **result, GError **error);
+    static void captionsFree(gpointer job);
+    static gboolean timelineCommand(gpointer self, const ErMcpState *state, const ErMcpCommand *command,
+                                     JsonNode **result, GError **error);
+    void pump();
+
+    EditorController *m_editor;
+    std::weak_ptr<QtExportQueue> m_exports;
+    std::unique_ptr<SpeechLibrary> m_speech;
+    std::unique_ptr<GMainContext, decltype(&g_main_context_unref)> m_context;
+    ErMcpServer *m_server = nullptr;
+    QTimer m_timer;
+    QByteArray m_title;
+    QByteArray m_path;
+    QByteArray m_selection;
+    QSemaphore m_imageSlots{8};
+    QThreadPool m_imagePool;
+    QNetworkAccessManager m_network;
+};
+
+#endif
