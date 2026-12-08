@@ -65,7 +65,8 @@ done
 cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DER_BUILD_QT=ON -DER_BUILD_GTK=OFF -DER_WINDOWS_RELEASE=OFF -DBUILD_TESTING=ON \
     "-DCMAKE_C_COMPILER=$(xcrun --find clang)" "-DCMAKE_CXX_COMPILER=$(xcrun --find clang++)" \
-    "-DCMAKE_PREFIX_PATH=$qtbase_prefix;$qml_prefix;$brew_prefix" "-DFFMPEG_PROGRAM=$ffmpeg"
+    "-DCMAKE_PREFIX_PATH=$brew_prefix;$qtbase_prefix;$qml_prefix" \
+    "-DQT_ADDITIONAL_PACKAGES_PREFIX_PATH=$qml_prefix;$brew_prefix" "-DFFMPEG_PROGRAM=$ffmpeg"
 cmake --build "$build"
 ctest --test-dir "$build" --tests-regex '^editroom_qt_integration$' --no-tests=error --output-on-failure
 ctest --test-dir "$build" --exclude-regex '^editroom_qt_integration$' --no-tests=error --output-on-failure

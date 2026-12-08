@@ -37,7 +37,8 @@ jobs:
           export PKG_CONFIG_PATH="$(brew --prefix mlt)/lib/pkgconfig:$(brew --prefix ffmpeg)/lib/pkgconfig"
           cmake -S . -B build/swift-projects -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DER_BUILD_QT=ON -DER_BUILD_GTK=OFF -DBUILD_TESTING=ON \
-            "-DCMAKE_PREFIX_PATH=$(brew --prefix qtbase);$(brew --prefix qtdeclarative);$(brew --prefix)" \
+            "-DCMAKE_PREFIX_PATH=$(brew --prefix);$(brew --prefix qtbase);$(brew --prefix qtdeclarative)" \
+            "-DQT_ADDITIONAL_PACKAGES_PREFIX_PATH=$(brew --prefix qtdeclarative);$(brew --prefix)" \
             "-DSWIFTC_PROGRAM=$(xcrun --find swiftc)"
           cmake --build build/swift-projects --target editroom_qt_project_roundtrip --parallel 3
           ctest --test-dir build/swift-projects -R '^editroom_project_' --no-tests=error --output-on-failure -V

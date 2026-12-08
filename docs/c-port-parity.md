@@ -6,7 +6,7 @@
 
 ## Qt 迁移进度
 
-- [x] 阶段 2：首次远端 Windows 源码 Actions 的 C/GTK、Qt 两 job 已通过（[48072016896](https://github.com/Sakura520222/Editroom/actions/runs/48072016896)，`1a85f77`）。新增 Qt 公共控制器工程读写与四类路径 CTest，本机 **5/5 通过**。Swift 参考实际执行、构造夹具字段矩阵、离线路径与真实卷/SMB 的边界见 [工程兼容验收](qt-project-compatibility.md)。不代表真实 Swift GUI 样本验收完成。
+- [x] 阶段 2：提交 `4fb89f5` 已 push，远端 Windows 源码 Actions 的 C/GTK、Qt 两 job 已通过（[48077848914](https://github.com/Sakura520222/Editroom/actions/runs/48077848914)）；Qt 独立集成 1/1 与其余 46/46 全绿。本机 Qt/GTK 联合完整 **49/49 CTest 通过，174.60 秒**，包含新增 Qt 公共控制器工程读写与四类路径测试。Swift 参考实际执行、构造夹具字段矩阵、离线路径与真实卷/SMB 的边界见 [工程兼容验收](qt-project-compatibility.md)。不代表真实 Swift GUI 样本验收完成。
 
 - [x] 2026-12-08 本次阶段 1 重新验收：沿用遗留实现，在 `main`（owner 明确指定）用新目录 `build/qt-port-stage1` 完成 Qt/GTK 联合源码构建与 **44/44 CTest**；Qt-only 新目录源码构建与原生启动、GTK-only 新目录构建分别通过。原生 Windows/D3D11 窗口为 1280×800，确认 `visible=true`、`exposed=true` 和 `frameSwapped=true` 后退出 0。当前是 UCRT64 开发依赖验证，未重验历史发行 ZIP、真实 Whisper、4K60 或干净系统；远端 CI 未运行。命令、版本锁、EXE 哈希、日志位置、阶段门和后续风险见 [Qt 迁移计划](qt-port-plan.md)。下列较早功能证据保留，不能视为本次全部重新验收。
 - [x] Windows UCRT64 可用 `-DER_BUILD_QT=ON -DER_BUILD_GTK=OFF` 单独构建 Qt 应用。C++20 控制器通过 C ABI 使用当前的 C17 工程与媒体代码。Qt 编辑、撤销重做和 MCP 修改同一个工程，预览线程和导出任务读取对应快照。

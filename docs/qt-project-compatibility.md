@@ -49,6 +49,8 @@ Qt 测试需要 Python 3，Windows CI 显式安装 UCRT64 Python。检测到 `sw
 
 - 首次 Windows Actions 已成功：[48072016896](https://github.com/Sakura520222/Editroom/actions/runs/48072016896)，提交 `1a85f7777583b0b47e4f0baff085c8b281a1ce17`，C/GTK 与 Qt 两 job 均绿。
 - 首次 Apple Silicon Actions [48072016497](https://github.com/Sakura520222/Editroom/actions/runs/48072016497) 未开始构建：注释为 `The job was not acquired by Runner of type hosted even after multiple attempts`，并提示 arm64 runner 容量不足。不是编译失败，也不是 macOS 验收通过。
-- 本轮新增标准 Intel macOS 独立互读任务，Apple Silicon 全量流程保留；新提交远端结果待记录。
+- 阶段 2 提交 `4fb89f59ac619b30dd2503b3c21c826b90e6ec17` 已 push 至 `origin/main`；Windows Actions [48077848914](https://github.com/Sakura520222/Editroom/actions/runs/48077848914) **全绿**，C/GTK job 3 分 38 秒，Qt job 6 分 13 秒。Qt 独立集成测试 1/1 与其余 46/46 均通过，包含本轮新增 5 项。
+- 同一提交本机 UCRT64 Qt/GTK 联合增量构建通过，完整 **49/49 CTest 通过，174.60 秒**（offscreen/software；未配置可选真实 Whisper，不含 Swift）；日志为 `build/qt-port-stage1/Testing/Temporary/LastTest.log`。
+- macOS [48077847128](https://github.com/Sakura520222/Editroom/actions/runs/48077847128) 的 Intel 互读任务在配置时未找到拆分的 Qt QML（尚未执行 Swift），补入 `QT_ADDITIONAL_PACKAGES_PREFIX_PATH` 并优先使用 Homebrew 合并前缀；Apple Silicon 再次未取得 runner。修复后的执行结果另行补充。
 
 真实 Swift GUI 产物、全可选字段组合、macOS 实际书签、真实跨卷及 SMB、干净系统和正式发行仍为遗留风险；不扩大本轮勾选范围。
