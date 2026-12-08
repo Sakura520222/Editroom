@@ -1,0 +1,29 @@
+# Editroom 阶段 1 本机开发输入锁；2026-12-08，Windows x64，MSYS2 UCRT64。
+# 不是 pacman 配置；完整传递依赖集在本地 build/qt-port-stage1-packages.txt。
+# 新机器按计划文档归档并校验整套兼容包，勿对现有 MSYS2 做部分降级。
+mingw-w64-ucrt-x86_64-gcc 16.2.0-7
+mingw-w64-ucrt-x86_64-cmake 4.5.1-1
+mingw-w64-ucrt-x86_64-ninja 1.13.2-1
+mingw-w64-ucrt-x86_64-pkgconf 1~3.0.11-2
+mingw-w64-ucrt-x86_64-qt6-base 6.12.1-1
+mingw-w64-ucrt-x86_64-qt6-declarative 6.12.1-1
+mingw-w64-ucrt-x86_64-glib2 2.90.2-1
+mingw-w64-ucrt-x86_64-json-glib 1.10.8-2
+mingw-w64-ucrt-x86_64-gtk4 4.24.2-1
+mingw-w64-ucrt-x86_64-pango 1.58.2-1
+mingw-w64-ucrt-x86_64-gdk-pixbuf2 2.44.8-1
+mingw-w64-ucrt-x86_64-mlt 7.42.0-3
+mingw-w64-ucrt-x86_64-ffmpeg 9.1-1
+mingw-w64-ucrt-x86_64-sdl2-compat 2.32.74-5
+mingw-w64-ucrt-x86_64-libarchive 3.8.11-3
+mingw-w64-ucrt-x86_64-fftw 3.3.11-2
+mingw-w64-ucrt-x86_64-libebur128 1.2.6-2
+
+# 关键包：本机 pacman 缓存文件实算 SHA-256（其余/传递依赖归档待补齐）。
+c7c5ac5a7413e9a3b5afa367288568058dcecce8fdd690059c5bbfa07def01b9  mingw-w64-ucrt-x86_64-gcc-16.2.0-7-any.pkg.tar.zst
+bf930a62b48f40ff42b42273d33f0800010ae0b809e310db0e741c9fd980bfa1  mingw-w64-ucrt-x86_64-cmake-4.5.1-1-any.pkg.tar.zst
+514685563a84a6ebddbbeee7bbafae5f3994e363c49364fc4507fabcaa049f2b  mingw-w64-ucrt-x86_64-ninja-1.13.2-1-any.pkg.tar.zst
+03b65ddc7d110138ac16ce892bc581c9a5a67b6a1cecc722f027c73efcc1c7bf  mingw-w64-ucrt-x86_64-qt6-base-6.12.1-1-any.pkg.tar.zst
+65c43d2eea0e00d9f66a9eb9e9fe3b3aef942e242ecad98b59a3d2732853b4b2  mingw-w64-ucrt-x86_64-qt6-declarative-6.12.1-1-any.pkg.tar.zst
+5c678b580c3a886a4c6344c1811173c53e85612a381b324c322933f8b06a0fe2  mingw-w64-ucrt-x86_64-mlt-7.42.0-3-any.pkg.tar.zst
+be092dd7cd544c4e235d90926888e31dde3321081a6113675a9c91e00ef07f82  mingw-w64-ucrt-x86_64-ffmpeg-9.1-1-any.pkg.tar.zst
