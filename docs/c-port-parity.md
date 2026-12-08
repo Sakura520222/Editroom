@@ -6,7 +6,8 @@
 
 ## Qt 迁移进度
 
-- [x] 阶段 3 新增四组真实 H.264/H.265、不同分辨率/帧率、单/双源音流及中文空格路径的导入剪辑链 CTest，覆盖联动切分/修剪/移动/删除、失败回滚、六次撤销重做、入出点和保存重开；聚焦本机 1/1 通过（7.17 秒）。MCP 44 个 Swift 声明与真实 Qt 清单比较，缺 `analyze_media`、`auto_edit`、`set_effects`，不勾选完整工具契约。素材库撤销/历史深度差异明确保留待 owner 决策，详细三档盘点与验证状态见 [阶段 3 行为验收](qt-edit-parity.md)。
+- [x] 阶段 3 新增四组真实 H.264/H.265、不同分辨率/帧率、单/双源音流及中文空格路径的导入剪辑链 CTest，覆盖联动切分/修剪/移动/删除、失败回滚、六次撤销重做、入出点和保存重开；聚焦本机 1/1 通过（7.17 秒），提交 `0f9a4d0` 联合完整 **50/50 CTest 通过（177.78 秒）**，已注册 MCP 工程/剪辑专项全部复跑。MCP 44 个 Swift 声明与真实 Qt 清单比较，缺 `analyze_media`、`auto_edit`、`set_effects`，不勾选完整工具契约。素材库撤销/历史深度差异明确保留待 owner 决策，详细三档盘点与验证状态见 [阶段 3 行为验收](qt-edit-parity.md)。
+- [x] 阶段 3 提交 `0f9a4d0` 的 [Windows Actions](https://github.com/Sakura520222/Editroom/actions/runs/48092217752) C/GTK、Qt 两 job 全绿；Qt 独立集成 1/1 与其余 47/47 通过，新增编码媒体剪辑链 4.64 秒。此为源码验收，不代表真实 Swift UI、所有媒体格式、库历史等价或正式发行。
 - [x] 阶段 2：提交 `4fb89f5` 已 push，远端 Windows 源码 Actions 的 C/GTK、Qt 两 job 已通过（[48077848914](https://github.com/Sakura520222/Editroom/actions/runs/48077848914)）；Qt 独立集成 1/1 与其余 46/46 全绿。本机 Qt/GTK 联合完整 **49/49 CTest 通过，174.60 秒**，包含新增 Qt 公共控制器工程读写与四类路径测试。Swift 参考实际执行、构造夹具字段矩阵、离线路径与真实卷/SMB 的边界见 [工程兼容验收](qt-project-compatibility.md)。不代表真实 Swift GUI 样本验收完成。
 - [x] 阶段 2 Swift 存储层互读：提交 `e2df731` 的 [Windows Actions](https://github.com/Sakura520222/Editroom/actions/runs/48084731260) 全绿；[Intel macOS 互读 job](https://github.com/Sakura520222/Editroom/actions/runs/48084731284/job/147542037118) 实际编译 Swift 6.1.2 Foundation 参考，构造 `.cutplay` / `.room` 的 Swift → Qt → Swift 与 Qt → Swift 逐字段通过，项目测试 **6/6，53.76 秒**。Apple Silicon job 未取得 runner 后取消，完整 macOS/arm64 验收仍待 runner 容量。
 
