@@ -7,8 +7,9 @@
 ## Qt 迁移进度
 
 - [x] 阶段 2：提交 `4fb89f5` 已 push，远端 Windows 源码 Actions 的 C/GTK、Qt 两 job 已通过（[48077848914](https://github.com/Sakura520222/Editroom/actions/runs/48077848914)）；Qt 独立集成 1/1 与其余 46/46 全绿。本机 Qt/GTK 联合完整 **49/49 CTest 通过，174.60 秒**，包含新增 Qt 公共控制器工程读写与四类路径测试。Swift 参考实际执行、构造夹具字段矩阵、离线路径与真实卷/SMB 的边界见 [工程兼容验收](qt-project-compatibility.md)。不代表真实 Swift GUI 样本验收完成。
+- [x] 阶段 2 Swift 存储层互读：提交 `e2df731` 的 [Windows Actions](https://github.com/Sakura520222/Editroom/actions/runs/48084731260) 全绿；[Intel macOS 互读 job](https://github.com/Sakura520222/Editroom/actions/runs/48084731284/job/147542037118) 实际编译 Swift 6.1.2 Foundation 参考，构造 `.cutplay` / `.room` 的 Swift → Qt → Swift 与 Qt → Swift 逐字段通过，项目测试 **6/6，53.76 秒**。Apple Silicon job 未取得 runner 后取消，完整 macOS/arm64 验收仍待 runner 容量。
 
-- [x] 2026-12-08 本次阶段 1 重新验收：沿用遗留实现，在 `main`（owner 明确指定）用新目录 `build/qt-port-stage1` 完成 Qt/GTK 联合源码构建与 **44/44 CTest**；Qt-only 新目录源码构建与原生启动、GTK-only 新目录构建分别通过。原生 Windows/D3D11 窗口为 1280×800，确认 `visible=true`、`exposed=true` 和 `frameSwapped=true` 后退出 0。当前是 UCRT64 开发依赖验证，未重验历史发行 ZIP、真实 Whisper、4K60 或干净系统；远端 CI 未运行。命令、版本锁、EXE 哈希、日志位置、阶段门和后续风险见 [Qt 迁移计划](qt-port-plan.md)。下列较早功能证据保留，不能视为本次全部重新验收。
+- [x] 2026-12-08 本次阶段 1 重新验收：沿用遗留实现，在 `main`（owner 明确指定）用新目录 `build/qt-port-stage1` 完成 Qt/GTK 联合源码构建与 **44/44 CTest**；Qt-only 新目录源码构建与原生启动、GTK-only 新目录构建分别通过。原生 Windows/D3D11 窗口为 1280×800，确认 `visible=true`、`exposed=true` 和 `frameSwapped=true` 后退出 0。当前是 UCRT64 开发依赖验证，未重验历史发行 ZIP、真实 Whisper、4K60 或干净系统；后续 Windows 远端 CI 通过证据见上方阶段 2 记录。命令、版本锁、EXE 哈希、日志位置、阶段门和后续风险见 [Qt 迁移计划](qt-port-plan.md)。下列较早功能证据保留，不能视为本次全部重新验收。
 - [x] Windows UCRT64 可用 `-DER_BUILD_QT=ON -DER_BUILD_GTK=OFF` 单独构建 Qt 应用。C++20 控制器通过 C ABI 使用当前的 C17 工程与媒体代码。Qt 编辑、撤销重做和 MCP 修改同一个工程，预览线程和导出任务读取对应快照。
 - [x] [Qt 集成测试](../tests/qt_integration.cpp)覆盖中文路径导入、音画联动切分、撤销重做、来回定位时解码画面的变化、播放推进、`.room`/`.cutplay` 读写、工程搬迁后的相对路径、MP4 音画回读和入出点区间导出。Qt 窗口以实际工程启动，已用指针事件验证选择、定位、拖移、修剪和双击放置。
 - [x] Qt 已接入回环 MCP 服务和 `--mcp` 桥接。集成测试通过 HTTP 增加标记，然后在 Qt 控制器中撤销、重做。独立测试用真实 Qt 程序验证 stdio 桥接。完整 MCP 工具和 Magic 仍按下文逐项迁移。
@@ -60,7 +61,7 @@
 - [x] [剪贴板测试](../tests/clipboard.c)、[重新链接测试](../tests/relink.c)和[媒体库移除测试](../tests/media_library.c)覆盖跨工程粘贴、素材时长变化和音画重新链接，以及从工程移除后保留源文件。GTK 窗口的动作和手势测试还覆盖了片段属性、素材筛选和跨窗口粘贴。
 - [x] Windows GTK 实测了同时打开多个工程、最近工程、目录拖入与手动刷新、导出名称和目录记忆，以及已命名工程的自动保存。强制结束进程后，已命名工程的未保存编辑和未命名工程均可恢复，手动保存和明确放弃会清理各自副本。工程测试覆盖命名副本相对原目录重定位、未命名副本及旧 `.cutplay` 的空目录相对路径。
 - [x] [时间映射测试](../tests/clip_time.c)覆盖恒速、冻结帧、反向、重开后的非顺序定位，以及导出切点、静音区间和反向声源顺序。GTK 实测恒速、撤销重做、反向切换和冻结帧命令。
-- [x] Windows [构建](../.github/workflows/windows-ci.yml)和[打包发版](../.github/workflows/windows-release.yml)流程已写入仓库。独立媒体库构建在本机产出便携 ZIP、媒体库源码 ZIP 和 SHA-256 校验值。便携包解压到含中文和空格的路径后，在移除 MSYS2 的 `PATH` 下通过音视频验收。远端 Actions 与 Release 草稿待验证。触发方式见 [Windows 构建与发版](../scripts/windows/README.md)。
+- [x] Windows [构建](../.github/workflows/windows-ci.yml)和[打包发版](../.github/workflows/windows-release.yml)流程已写入仓库。独立媒体库构建在本机产出便携 ZIP、媒体库源码 ZIP 和 SHA-256 校验值。便携包解压到含中文和空格的路径后，在移除 MSYS2 的 `PATH` 下通过音视频验收。远端源码构建 Actions 已通过，远端发行打包与 Release 草稿仍待验证。触发方式见 [Windows 构建与发版](../scripts/windows/README.md)。
 
 ## 工程与媒体库
 
@@ -74,6 +75,7 @@
 
 - [x] `folders`、`hiddenMedia` 和导出目标进入 C 工程模型。目录搬迁会补齐目录内缺失素材及排除项的路径。手动刷新识别新增素材并尊重排除项。测试使用根据 Swift 字段构造的旧工程，覆盖中文子目录、空相对路径和同名文件。
 - [ ] 扩充工程兼容素材库。使用 Swift 实际生成的工程覆盖 `captionFixes` 的 UUID 键字典、`magicHistory` 及资产历史键，并验证 Swift → C → Swift 往返。当前 C 版保留部分附加 JSON，活动效果需逐项进入 C 的编辑状态和渲染图。
+- [x] 明确标注的构造夹具经真实 Swift Foundation 编解码，Qt 公共控制器保存重开后再由 Swift 回读，覆盖 `captionFixes` UUID 键字典、`magicHistory`、Data 与默认值；上项真实 GUI 工程和完整历史字段/效果组合仍不勾选。见 [逐字段矩阵](qt-project-compatibility.md)。
 - [x] Qt 媒体库支持嵌套目录、搜索、从剪辑找到素材、刷新、重新读取、素材和根目录重定位，以及从工程移除。真实窗口验证中文嵌套路径、离线标识、替换素材后两条联动轨从 8 秒裁到 3 秒，以及撤销后原路径和时长恢复。工程搬移会保留剪辑、素材 ID 和排除路径。[Qt 素材工作流测试](../tests/qt_media_edit.cpp)
 - [x] Qt 媒体库可从右键菜单打开原片监看。视频、静帧和纯音频均可打开，带时长的素材可播放、暂停、逐帧和拖动。实际窗口及联动测试验证源片播放时可回到时间线，项目播放头和选中剪辑保持原状态，随后可继续播放项目。工作区切换和当前源文件变化会关闭原片监看。[原片监看测试](../tests/qt_source_preview.cpp) [项目联动测试](../tests/qt_integration.cpp)
 - [x] Qt 在启动、重新聚焦及活动工程期间检查文件变化。Windows 在后台轮询，避免观察器阻挡目录改名。实测新增、稳定替换、整目录改名、离线与再出现、相同大小和时间戳的文件替换，以及撤销后同一磁盘变化不会重复应用。超出观察范围的移动可手动重定位。[素材监测测试](../tests/qt_media_watch.cpp)

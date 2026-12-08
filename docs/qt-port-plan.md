@@ -103,13 +103,13 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
 
 ## 风险、待验证和 owner 决策
 
-- [ ] **文件兼容**：真实 Swift 夹具的双向回读、未知字段保留、UUID 字典、magicHistory、跨盘符/UNC 和 macOS 安全书签。先补夹具再扩展格式，禁止另造 Qt 格式。
+- [ ] **文件兼容**：构造夹具已通过真实 Foundation Codable 与 Qt 双向逐字段回读，覆盖 UUID 字典、magicHistory 及离线跨盘符/UNC 回退；真实 Swift GUI 夹具、全可选字段组合、未知字段完整保留、真实跨卷/SMB 和 macOS 安全书签仍待补验。禁止另造 Qt 格式。
 - [ ] **共享状态与线程**：所有 UI/MCP 修改到单一可变工程；任务快照、版本戳、取消、析构顺序与关闭标签的设备释放持续压力测试，避免 UAF 与陈旧结果覆盖。
 - [ ] **真实媒体能力**：长 GOP/VFR/4K60 的屏幕帧节奏和物理声卡同步；变速保音高块接缝、反向、HEVC 尺寸/驱动差异、HDR 混合与效果、相机 Log 原片。性能不足必须如实记录。
 - [ ] **跨平台替代**：Windows 无 Apple Speech/Vision/Foundation Models，离线 Whisper 是现有转写适配，不等价于完整 Apple 场景搜索、Voice Isolation 或 Magic Local；后端选择、模型体积与分发许可需 owner 决策。
 - [ ] **Qt/媒体许可**：发行前按实际 DLL、QML 模块、插件核对 Qt Core/Gui/Qml/Quick/QuickControls2/Concurrent/Network 和各传递依赖，动态替换能力、许可证文本、对应源码与构建材料、用户重新链接权利；不能把 MIT 仓库许可推及 Qt/MLT/FFmpeg。避免 GPL-only Qt 模块；媒体独立 LGPL 配方禁用 GPL/nonfree，核对最终 buildconf 与 MLT 插件而非只看开关。
 - [ ] **发行信任与平台**：更新源授权、签名和哈希信任链、Windows 代码签名、macOS 签名/公证、GitHub Release 权限需 owner 决策；本次不提交密钥，不对外发布。
-- [ ] **可复现/干净系统**：完整 MSYS2 锁定包集及源码归档、远端 Actions、最终 Qt 发布包、无工具链 VM 和真实 macOS 均待单独验收。
+- [ ] **可复现/干净系统**：完整 MSYS2 锁定包集及源码归档、最终 Qt 发布包、无工具链 VM 和真实 macOS 均待单独验收；Windows 源码 Actions 已多次通过，不等同于发行包验收。
 
 ## 本次阶段 1 结果
 
@@ -139,4 +139,4 @@ Qt smoke passed: platform=windows visible= true exposed= true size= QSize(1280, 
 
 本次已整理的实现提交为 `2ff651f`（C17、Qt Quick 及共享媒体回归基线）与 `bbf9a63`（Windows/macOS CI 和便携发行流程）；随后文档提交收录本计划、版本锁、原有完整功能清单及协作方向。基线提交较大是因为 owner 要求接手并保留整套遗留未提交实现，不是重新编造独立阶段 2–5 的开发历史。平台 shell 脚本通过 `bash -n`，但不等于打包及远端工作流执行通过。
 
-阶段 2 使用明确标注的构造夹具，新增 Qt 公共控制器读写及四类重定位 CTest，本机 5/5 通过；实际 Swift Codable 互读接入 macOS CI。首次 Windows 源码 Actions 两 job 已绿，Apple Silicon 首次运行因无 runner 未开始构建。逐字段矩阵、来源、限制和链接见 [阶段 2 工程兼容验收](qt-project-compatibility.md)。真实 Swift GUI 夹具、干净 Windows VM、许可证发布核对及完整 macOS 验收仍未完成。
+阶段 2 使用明确标注的构造夹具，新增 Qt 公共控制器读写及四类重定位 CTest，本机联合完整 49/49 通过（174.60 秒）；提交 `e2df731` 的 [Windows 源码 Actions](https://github.com/Sakura520222/Editroom/actions/runs/48084731260) 两 job 全绿。[Intel macOS 互读 job](https://github.com/Sakura520222/Editroom/actions/runs/48084731284/job/147542037118) 使用 Swift 6.1.2 实际编译 Foundation 参考程序，两种后缀的 Swift → Qt → Swift 及 Qt → Swift 逐字段比较通过，项目 CTest 6/6（53.76 秒）。Apple Silicon job 因无 runner 未开始构建而取消，整个 macOS run 不算全绿，保留“待 runner 容量”，不反复消耗重试。逐字段矩阵、来源、限制和链接见 [阶段 2 工程兼容验收](qt-project-compatibility.md)。真实 Swift GUI 夹具、干净 Windows VM、许可证发布核对及完整 macOS 验收仍未完成。
