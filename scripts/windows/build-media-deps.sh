@@ -174,20 +174,5 @@ cp "$work/kvazaar-build/CMakeCache.txt" "$work/config/kvazaar-buildconf.txt"
     fi
 )
 
-# MLT's FFTW filters use GPL code even though the remainder of the Plus module is LGPL.
-cmake -S "$sources/mlt-$mlt_version" -B "$work/mlt-build" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix_native" \
-    -DCMAKE_PREFIX_PATH="$prefix_native;$(cygpath -am "$MSYSTEM_PREFIX")" \
-    -DCMAKE_INSTALL_LIBDIR=lib -DWINDOWS_DEPLOY=OFF -DRELOCATABLE=ON \
-    -DBUILD_TESTING=OFF -DCLANG_FORMAT=OFF -DGPL=OFF -DGPL3=OFF \
-    -DCMAKE_DISABLE_FIND_PACKAGE_FFTW3=ON \
-    -DMOD_DECKLINK=OFF -DMOD_FREI0R=OFF -DMOD_JACKRACK=OFF -DMOD_MOVIT=OFF \
-    -DMOD_PLACEBO=OFF -DMOD_RTAUDIO=OFF -DMOD_RNNOISE=OFF -DMOD_SOX=OFF
-cmake --build "$work/mlt-build" --parallel "$jobs"
-cmake --install "$work/mlt-build"
-cp "$work/mlt-build/CMakeCache.txt" "$work/config/mlt-buildconf.txt"
-
-for module in core avformat gdk plus sdl2 xml; do
-    test -f "$prefix/lib/mlt/libmlt$module.dll"
-done
+EDITROOM_BUILD_JOBS="$jobs" bash "$script_dir/build-mlt.sh" "$work"
 pacman -Q >"$work/config/msys2-packages.txt"

@@ -28,9 +28,17 @@ jobs:
         with:
           msystem: UCRT64
           update: true
+          install: patch tar gzip curl
           pacboy: >-
             gcc:p cmake:p ninja:p pkgconf:p gtk4:p json-glib:p
-            mlt:p ffmpeg:p fftw:p libebur128:p
+            mlt:p ffmpeg:p fftw:p libebur128:p libxml2:p sdl2-compat:p
+      - name: Build MLT with the frame ownership fix
+        run: |
+          bash scripts/windows/build-mlt.sh build/ci-media
+          echo "$(cygpath -am "$PWD/build/ci-media/prefix/bin")" >> "$GITHUB_PATH"
+          echo "PKG_CONFIG_PATH=$(cygpath -am "$PWD/build/ci-media/prefix")/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "MLT_REPOSITORY=$(cygpath -am "$PWD/build/ci-media/prefix")/lib/mlt" >> "$GITHUB_ENV"
+          echo "MLT_DATA=$(cygpath -am "$PWD/build/ci-media/prefix")/share/mlt" >> "$GITHUB_ENV"
       - name: Configure and build C17
         run: |
           cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -53,9 +61,17 @@ jobs:
         with:
           msystem: UCRT64
           update: true
+          install: patch tar gzip curl
           pacboy: >-
-            gcc:p cmake:p ninja:p pkgconf:p python:p qt6-base:p qt6-declarative:p pango:p json-glib:p gdk-pixbuf2:p libarchive:p
-            mlt:p ffmpeg:p fftw:p libebur128:p sdl2-compat:p
+            gcc:p cmake:p ninja:p pkgconf:p python:p qt6-base:p qt6-declarative:p qt6-tools:p qt6-translations:p pango:p json-glib:p gdk-pixbuf2:p libarchive:p
+            mlt:p ffmpeg:p fftw:p libebur128:p sdl2-compat:p libxml2:p
+      - name: Build MLT with the frame ownership fix
+        run: |
+          bash scripts/windows/build-mlt.sh build/ci-media
+          echo "$(cygpath -am "$PWD/build/ci-media/prefix/bin")" >> "$GITHUB_PATH"
+          echo "PKG_CONFIG_PATH=$(cygpath -am "$PWD/build/ci-media/prefix")/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "MLT_REPOSITORY=$(cygpath -am "$PWD/build/ci-media/prefix")/lib/mlt" >> "$GITHUB_ENV"
+          echo "MLT_DATA=$(cygpath -am "$PWD/build/ci-media/prefix")/share/mlt" >> "$GITHUB_ENV"
       - name: Configure and build the Qt frontend
         run: |
           cmake -S . -B build/ci-qt -G Ninja -DCMAKE_BUILD_TYPE=Release -DER_BUILD_QT=ON -DER_BUILD_GTK=OFF
@@ -69,6 +85,10 @@ jobs:
         run: |
           ctest --test-dir build/ci-qt --tests-regex '^editroom_qt_integration$' --no-tests=error --output-on-failure
           ctest --test-dir build/ci-qt --exclude-regex '^editroom_qt_integration$' --no-tests=error --output-on-failure
+      - name: Stress repeated playback stop with patched MLT
+        env:
+          EDITROOM_PLAY_STOP_CYCLES: "200"
+        run: ctest --test-dir build/ci-qt -R '^editroom_qt_scrubbing_test$' --no-tests=error --output-on-failure
       - name: Preserve long GOP measurements
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

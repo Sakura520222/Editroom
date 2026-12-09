@@ -39,13 +39,13 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: git make diffutils tar gzip xz curl
+          install: git make diffutils patch tar gzip xz curl
           pacboy: >-
             gcc:p nasm:p cmake:p ninja:p pkgconf:p gtk4:p json-glib:p
             libxml2:p sdl2-compat:p libebur128:p adwaita-icon-theme-legacy:p
             dlfcn:p libiconv:p libexif:p fontconfig:p gdk-pixbuf2:p
             dav1d:p opus:p libvorbis:p libvpx:p libass:p freetype:p
-            fribidi:p harfbuzz:p zimg:p zlib:p qt6-base:p qt6-declarative:p libarchive:p
+            fribidi:p harfbuzz:p zimg:p zlib:p qt6-base:p qt6-declarative:p qt6-tools:p qt6-translations:p libarchive:p
       - name: Identify build revision
         id: version
         run: |

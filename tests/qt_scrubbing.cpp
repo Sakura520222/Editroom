@@ -148,6 +148,19 @@ bool verify(const QString &ffmpeg, const QString &sample)
     editor.finishScrub();
     CHECK(waitFor([&] { return editor.previewSource() != beforeRelease && !editor.previewIsProxy(); }));
     CHECK(store->frame() == exact);
+    qInfo() << "SCRUB_STAGE original playback";
+    const int stressCycles = qEnvironmentVariableIntValue("EDITROOM_PLAY_STOP_CYCLES");
+    for (int cycle = 0; cycle < stressCycles; ++cycle) {
+        editor.setPlaybackProxiesEnabled(false);
+        editor.seek(0);
+        editor.togglePlayback();
+        CHECK(waitFor([&] { return editor.playing() && editor.time() > 0; }));
+        editor.togglePlayback();
+        const QUrl stopping = editor.previewSource();
+        editor.seek(settleAt);
+        CHECK(waitFor([&] { return editor.previewSource() != stopping && !editor.previewIsProxy(); }));
+        qInfo() << "PLAY_STOP_CYCLE" << cycle + 1;
+    }
     editor.setPlaybackProxiesEnabled(false);
     editor.togglePlayback();
     CHECK(waitFor([&] { return editor.playing() && editor.time() > settleAt && !editor.previewIsProxy(); }));
@@ -162,12 +175,14 @@ bool verify(const QString &ffmpeg, const QString &sample)
     }
 
     const auto originalTracks = editor.tracks();
+    qInfo() << "SCRUB_STAGE render preview";
     editor.seek(settleAt);
     editor.preparePlaybackPreview();
     CHECK(waitFor([&] { return !editor.playbackPreviewPreparing(); }, 90000));
     if (!editor.playbackPreviewReady())
         qCritical().noquote() << editor.status();
     CHECK(editor.playbackPreviewReady() && !editor.dirty() && editor.tracks() == originalTracks);
+    qInfo() << "SCRUB_STAGE rendered playback";
     editor.setPlaybackProxiesEnabled(false);
     editor.togglePlayback();
     CHECK(waitFor([&] { return editor.playing() && editor.time() > settleAt && !editor.previewIsRendered(); }));
@@ -185,10 +200,12 @@ bool verify(const QString &ffmpeg, const QString &sample)
 
     editor.preparePlaybackPreview();
     editor.cancelPlaybackPreview();
+    qInfo() << "SCRUB_STAGE render cancellation";
     CHECK(waitFor([&] { return !editor.playbackPreviewPreparing(); }));
     CHECK(!editor.playbackPreviewReady() && !editor.dirty());
 
     editor.seek(0.3);
+    qInfo() << "SCRUB_STAGE range loop";
     editor.setRangePoint(true);
     editor.seek(1.0);
     editor.setRangePoint(false);
@@ -214,6 +231,7 @@ bool verify(const QString &ffmpeg, const QString &sample)
     editor.togglePlayback();
 
     const QString replacement = directory.filePath(QStringLiteral("替换素材.mp4"));
+    qInfo() << "SCRUB_STAGE source replacement";
     CHECK(makeFixture(ffmpeg, replacement, media->width, media->height, frames, true));
     editor.setForeground(false);
     const QString original = directory.filePath(QStringLiteral("旧素材.mp4"));

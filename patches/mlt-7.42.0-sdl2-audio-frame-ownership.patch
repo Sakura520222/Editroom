@@ -1,0 +1,12 @@
+--- a/src/modules/sdl2/consumer_sdl2_audio.c
++++ b/src/modules/sdl2/consumer_sdl2_audio.c
+@@ -631,6 +631,9 @@ static void *consumer_thread(void *arg)
+                     self->is_purge = 0;
+                 } else {
+                     mlt_deque_push_back(self->queue, frame);
++                    // The video queue owns this frame now. Do not close it again
++                    // in the stop path after the video thread drains the queue.
++                    frame = NULL;
+                     pthread_cond_broadcast(&self->video_cond);
+                 }
+                 pthread_mutex_unlock(&self->video_mutex);

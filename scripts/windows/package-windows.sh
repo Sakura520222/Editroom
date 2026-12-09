@@ -196,6 +196,12 @@ fi
 cp "$media/config/ffmpeg-license.txt" "$bundle/licenses/ffmpeg-runtime.txt"
 cp "$media"/sources/ffmpeg-*/COPYING.LGPLv2.1 "$bundle/licenses/FFmpeg-LGPLv2.1.txt"
 cp "$media"/sources/mlt-*/COPYING "$bundle/licenses/MLT-COPYING.txt"
+cp "$media/config/mlt-7.42.0-sdl2-audio-frame-ownership.patch" "$bundle/licenses/"
+printf '%s\n' 'MLT 7.42.0 includes the Editroom local sdl2_audio frame-ownership patch.' \
+    'The consumer clears its local frame pointer after transferring ownership to the video queue.' \
+    'This prevents a second frame release on stop after the video thread has drained that queue.' \
+    'The corresponding source archive contains the original source, patch and build scripts.' \
+    > "$bundle/licenses/MLT-LOCAL-CHANGES.txt"
 cp "$media"/sources/kvazaar-*/LICENSE "$bundle/licenses/Kvazaar-LICENSE.txt"
 if grep -Eq '[[:space:]]hevc_(nvenc|amf)[[:space:]]' "$media/config/ffmpeg-encoders.txt"; then
     cp "$media"/config/{AMF-LICENSE,NVCodec-Headers-NOTICES,hardware-encoder-sources,amf-headers-sha256}.txt \
@@ -274,7 +280,11 @@ if [[ $frontend == qt ]]; then
     (cd "$qt_sources" && sha256sum ./*.src.tar.zst > SHA256SUMS.txt)
 fi
 cp "$media/config/"*.txt "$sources/"
-cp "$repo/scripts/windows/build-media-deps.sh" "$sources/"
+mkdir -p "$sources/scripts/windows"
+cp "$repo/scripts/windows/"{build-media-deps.sh,build-mlt.sh,amf-headers-sha256.txt} "$sources/scripts/windows/"
+mkdir -p "$sources/patches"
+cp "$media/config/"*.patch "$sources/patches/"
+(cd "$sources" && sha256sum --check mlt-patches-sha256.txt)
 while read -r checksum archive; do
     test -n "$checksum"
     # MSYS2 coreutils marks binary-mode hashes with an asterisk before the name.
