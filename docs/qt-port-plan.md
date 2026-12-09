@@ -107,7 +107,7 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
 
 ## 风险、待验证和 owner 决策
 
-- [ ] **阶段 3 库与历史语义决策**：Swift 的导入/重定位库状态不随剪辑撤销，Qt 当前整份快照可撤销且已有素材管理测试依赖它；Swift 历史上限 200，Qt 为 64。新增 `editroom_qt_edit_parity_test` 刻画现状并标为已知差异，不按对齐通过；决定统一行为及内存预算后再联动修改导入、重定位、目录监测和删除恢复。双源音流目前只放置一条链接音频，不宣称支持源流选择/全部流展开。证据见 [阶段 3 验收](qt-edit-parity.md)。
+- [ ] **阶段 3 撤销语义与历史上限（owner 已决策，阶段 4 worker_done 后派单）**：owner 决定（2026-12-09）两项均对齐 Swift：素材库导入/重定位移出剪辑撤销，相关测试更新为 Swift 语义；历史上限从 Qt 64 步对齐至 Swift 200 步，并配套快照内存预算策略。实施时评估快照实际内存占用，用测量数据决定超预算后的降级或存储优化，不预设未验证的方案。任务与阶段 4 验证并行不做、不打断当前验收；阶段 4 worker_done 后由 owner 正式派单，与 i18n 和 MCP 补全一并排入后续队列。双源音流目前只放置一条链接音频，不宣称支持源流选择/全部流展开。现状证据见 [阶段 3 验收](qt-edit-parity.md)。
 - [ ] **文件兼容**：构造夹具已通过真实 Foundation Codable 与 Qt 双向逐字段回读，覆盖 UUID 字典、magicHistory 及离线跨盘符/UNC 回退；真实 Swift GUI 夹具、全可选字段组合、未知字段完整保留、真实跨卷/SMB 仍待补验。~~macOS 安全书签仍待补验~~ **owner 决定移出范围（2026-12-09）**。禁止另造 Qt 格式。
 - [ ] **共享状态与线程**：所有 UI/MCP 修改到单一可变工程；任务快照、版本戳、取消、析构顺序与关闭标签的设备释放持续压力测试，避免 UAF 与陈旧结果覆盖。
 - [ ] **真实媒体能力**：长 GOP/VFR/4K60 的屏幕帧节奏和物理声卡同步；变速保音高块接缝、反向、HEVC 尺寸/驱动差异、HDR 混合与效果、相机 Log 原片。性能不足必须如实记录。
@@ -148,4 +148,4 @@ Qt smoke passed: platform=windows visible= true exposed= true size= QSize(1280, 
 
 阶段 3 提交 `0f9a4d0` 新增真实编码媒体的 Qt/MCP 混合编辑链，本机完整 **50/50 CTest（177.78 秒）**，Windows [48092217752](https://github.com/Sakura520222/Editroom/actions/runs/48092217752) 双 job 全绿。已完成三档盘点和 Swift 44 项 MCP 工具运行时差集，保留三个缺失工具；库撤销与历史深度属于本节待 owner 决策，不以通过测试掩盖差异。Whisper 转写留字幕阶段。阶段 4 长 GOP / 4K60 证据见 [阶段 4 验收](qt-stage4-long-gop.md)，性能未达实时则明确挂起优化。
 
-owner 排期：阶段 4 之后单独交付 **Qt Linguist i18n**（C++ `tr()` / QML `qsTr()` 全界面覆盖、zh-CN/en-US `.ts`、CMake lupdate/lrelease、设置语言切换、布局切换验证）；随后 **补齐 MCP** `analyze_media`、`auto_edit`、`set_effects`，对照 Swift 44 项全集并为三工具增行为验收测试，保留 Qt 扩展 `cancel_export`。两项尚未在本阶段实现或勾选。
+owner 排期：阶段 4 worker_done 后由 owner 正式派单：**撤销语义与历史上限对齐 Swift**（素材库导入/重定位不进入剪辑撤销；历史 200 步并评估快照内存，设置实测预算并按超预算测量选择降级或优化策略）、**Qt Linguist i18n**（C++ `tr()` / QML `qsTr()` 全界面覆盖、zh-CN/en-US `.ts`、CMake lupdate/lrelease、设置语言切换、布局切换验证），以及 **补齐 MCP** `analyze_media`、`auto_edit`、`set_effects`（对照 Swift 44 项全集并为三工具增行为验收测试，保留 Qt 扩展 `cancel_export`）。撤销决策已记录但这些工作都尚未在本阶段实现或勾选。
