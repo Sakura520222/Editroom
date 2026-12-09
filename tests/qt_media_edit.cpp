@@ -78,6 +78,68 @@ bool onFile(const EditorController &editor, const QString &id, const QString &pa
     } \
 } while (false)
 
+bool historyBoundary(const QString &source, const QString &second, const QString &folder, const QString &shortVideo)
+{
+    EditorController editor(std::make_shared<PreviewStore>());
+    editor.setForeground(false);
+    editor.importMedia({QUrl::fromLocalFile(folder)});
+    CHECK(waitFor([&] { return !editor.importing(); }));
+    const auto first = byName(editor, QStringLiteral("原素材")).value(QStringLiteral("id")).toString();
+    CHECK(!first.isEmpty() && !editor.canUndo() && !editor.canRedo() && editor.dirty());
+    editor.selectAsset(first);
+    editor.placeSelected();
+    editor.undo();
+    CHECK(editor.duration() == 0 && editor.canRedo());
+    editor.importMedia({QUrl::fromLocalFile(second)});
+    CHECK(waitFor([&] { return !editor.importing(); }));
+    const auto imported = byName(editor, QStringLiteral("声音")).value(QStringLiteral("id")).toString();
+    CHECK(!imported.isEmpty() && editor.canRedo());
+    editor.redo();
+    CHECK(editor.mediaUses(first) == 1 && !byId(editor, imported).isEmpty());
+    editor.removeMedia({}, folder);
+    CHECK(editor.duration() == 0 && editor.assets().size() == 1);
+    // Import on top of deletion, then undo restores the deleted folder and linked A/V.
+    editor.importMedia({QUrl::fromLocalFile(source)});
+    CHECK(waitFor([&] { return !editor.importing(); }));
+    const auto reimported = byName(editor, QStringLiteral("原素材")).value(QStringLiteral("id")).toString();
+    editor.undo();
+    CHECK(editor.mediaUses(first) == 1 && !byId(editor, imported).isEmpty() &&
+          !byId(editor, reimported).isEmpty() && editor.mediaFolders().size() == 1);
+    editor.redo();
+    CHECK(editor.duration() == 0 && byId(editor, first).isEmpty() &&
+          !byId(editor, reimported).isEmpty() && !byId(editor, imported).isEmpty());
+    editor.undo();
+    // A real timeline edit after undo discards redo, unlike an import.
+    CHECK(editor.setSequenceProfile(1280, 720, 30, false));
+    CHECK(!editor.canRedo());
+    editor.relinkMedia(first, QUrl::fromLocalFile(second));
+    CHECK(waitFor([&] { return !editor.importing(); }));
+    CHECK(editor.canUndo() && onFile(editor, first, source)); // Failed relink keeps history.
+    QTemporaryDir reload;
+    const auto reloadPath = reload.filePath(QStringLiteral("reload.mp4"));
+    CHECK(QFile::copy(source, reloadPath));
+    EditorController reloader(std::make_shared<PreviewStore>());
+    reloader.setForeground(false);
+    reloader.importMedia({QUrl::fromLocalFile(reloadPath)});
+    CHECK(waitFor([&] { return !reloader.importing(); }));
+    const auto reloadId = reloader.assets().first().toMap().value(QStringLiteral("id")).toString();
+    reloader.selectAsset(reloadId);
+    reloader.placeSelected();
+    CHECK(QFile::remove(reloadPath) && QFile::copy(shortVideo, reloadPath));
+    reloader.reloadMedia(reloadId);
+    CHECK(waitFor([&] { return !reloader.importing(); }));
+    CHECK(std::abs(reloader.duration() - 1.2) < 0.06 && reloader.undoSteps() == 2);
+    reloader.undo();
+    CHECK(std::abs(reloader.duration() - 3) < 0.05 &&
+          std::abs(byId(reloader, reloadId).value(QStringLiteral("duration")).toDouble() - 1.2) < 0.06);
+    reloader.redo();
+    CHECK(std::abs(reloader.duration() - 1.2) < 0.06);
+    reloader.relinkMedia(reloadId, QUrl::fromLocalFile(reloadPath));
+    CHECK(waitFor([&] { return !reloader.importing(); }));
+    CHECK(!reloader.canUndo() && !reloader.canRedo()); // Same-path Locate clears stale snapshots too.
+    return true;
+}
+
 bool verify(const QString &ffmpeg)
 {
     QTemporaryDir temp;
@@ -96,6 +158,7 @@ bool verify(const QString &ffmpeg)
     CHECK(QFile::copy(original, sibling) && QFile::copy(original, ignored));
     CHECK(encode(ffmpeg, shortVideo, QStringLiteral("1.2"), true));
     CHECK(encode(ffmpeg, differentKind, QStringLiteral("1"), false));
+    CHECK(historyBoundary(original, differentKind, root, shortVideo));
     editor.importMedia({QUrl::fromLocalFile(root)});
     CHECK(waitFor([&] { return !editor.importing() && editor.assets().size() == 3; }));
     CHECK(editor.mediaEntries({}, {}).size() == 1 &&
@@ -118,10 +181,10 @@ bool verify(const QString &ffmpeg)
     CHECK(waitFor([&] { return editor.assets().size() == 3 && !byName(editor, QStringLiteral("新增加")).isEmpty(); }));
     CHECK(byId(editor, hiddenId).isEmpty() && editor.selectedAssetId() == mainId);
     editor.undo();
-    CHECK(editor.assets().size() == 2 && QFile::exists(added));
+    CHECK(editor.assets().size() == 4 && !byId(editor, hiddenId).isEmpty() && QFile::exists(added));
     editor.refreshMedia();
     waitFor([] { return false; }, 800);
-    CHECK(editor.assets().size() == 2);
+    CHECK(editor.assets().size() == 4);
     editor.redo();
     CHECK(editor.assets().size() == 3);
 
@@ -132,10 +195,17 @@ bool verify(const QString &ffmpeg)
     CHECK(waitFor([&] { return !editor.importing() && onFile(editor, mainId, shortVideo); }));
     CHECK(std::abs(editor.duration() - 1.2) < 0.06 && editor.mediaUses(mainId) == 1);
     editor.undo();
-    CHECK(onFile(editor, mainId, original) && std::abs(editor.duration() - 3.0) < 0.05);
+    CHECK(onFile(editor, mainId, shortVideo) && !editor.canUndo() && !editor.canRedo());
     editor.redo();
     CHECK(onFile(editor, mainId, shortVideo));
-    editor.undo();
+    // Restore the long source explicitly; relink itself cannot be undone.
+    editor.relinkMedia(mainId, QUrl::fromLocalFile(original));
+    CHECK(waitFor([&] { return !editor.importing() && onFile(editor, mainId, original); }));
+    editor.removeSelected();
+    editor.selectAsset(mainId);
+    editor.seek(0);
+    editor.placeSelected();
+    CHECK(std::abs(editor.duration() - 3.0) < 0.05);
 
     // Renaming unplaced media while the linked A/V pair plays cannot interrupt the transport.
     editor.refreshMedia();
@@ -150,10 +220,10 @@ bool verify(const QString &ffmpeg)
     editor.togglePlayback();
     CHECK(waitFor([&] { return onFile(editor, siblingId, rename); }));
     editor.undo();
-    CHECK(onFile(editor, siblingId, sibling));
+    CHECK(onFile(editor, siblingId, rename));
     editor.refreshMedia();
     waitFor([] { return false; }, 800);
-    CHECK(onFile(editor, siblingId, sibling));
+    CHECK(onFile(editor, siblingId, rename));
     editor.redo();
     CHECK(onFile(editor, siblingId, rename));
 
@@ -174,7 +244,7 @@ bool verify(const QString &ffmpeg)
     CHECK(editor.mediaFolders().value(0).toMap().value(QStringLiteral("path")).toString() == destination &&
           editor.mediaUses(mainId) == 1 && byName(editor, QStringLiteral("排除素材")).isEmpty());
     editor.undo();
-    CHECK(onFile(editor, mainId, original));
+    CHECK(onFile(editor, mainId, newOriginal));
     editor.redo();
     CHECK(onFile(editor, mainId, newOriginal));
     const QString saved = temp.filePath(QStringLiteral("工程搬移.room"));

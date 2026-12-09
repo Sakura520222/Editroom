@@ -83,7 +83,7 @@ if(ER_BUILD_QT)
     qt_standard_project_setup(REQUIRES 6.5)
     find_package(SDL2 2.0.4 CONFIG REQUIRED)
     add_library(editroom_qt_controller STATIC
-        qt/editor.cpp qt/editor.hpp qt/core.hpp qt/clip_properties.cpp qt/edit_commands.cpp qt/subtitles.cpp
+        qt/editor.cpp qt/editor.hpp qt/core.hpp qt/history.cpp qt/history.hpp qt/clip_properties.cpp qt/edit_commands.cpp qt/subtitles.cpp
         qt/preview.cpp qt/preview.hpp qt/mcp.cpp qt/mcp_images.cpp qt/mcp_speech.cpp qt/mcp_captions.cpp qt/mcp.hpp qt/workspace.cpp qt/workspace.hpp
         qt/export_queue.cpp qt/export_queue.hpp qt/updates.cpp qt/updates.hpp
         qt/editor_sessions.cpp qt/editor_sessions.hpp qt/transcription.cpp qt/transcription.hpp
@@ -170,6 +170,11 @@ if(BUILD_TESTING)
     endif()
     if(ER_BUILD_QT)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_executable(editroom_qt_history_test tests/qt_history.cpp)
+        target_link_libraries(editroom_qt_history_test PRIVATE editroom_qt_controller)
+        add_test(NAME editroom_qt_history_test COMMAND editroom_qt_history_test)
+        set_tests_properties(editroom_qt_history_test PROPERTIES TIMEOUT 120
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1;SDL_AUDIODRIVER=dummy")
         qt_add_executable(editroom_qt_project_roundtrip tests/qt_project_roundtrip.cpp)
         target_link_libraries(editroom_qt_project_roundtrip PRIVATE editroom_qt_controller)
         foreach(project_case interop drive unc relative optional)

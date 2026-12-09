@@ -140,6 +140,11 @@ public:
     bool dirty() const;
     bool canUndo() const;
     bool canRedo() const;
+    static constexpr size_t historyLimit = 200;
+    static constexpr size_t historyBudget = 256 * 1024 * 1024;
+    size_t historyBytes() const { return m_historyBytes; }
+    size_t undoSteps() const { return m_undo.size(); }
+    size_t redoSteps() const { return m_redo.size(); }
     bool canPaste() const;
     QString status() const;
     QString selectedClipId() const;
@@ -297,6 +302,8 @@ private:
     struct Snapshot {
         Project project;
         quint64 revision;
+        QSet<QString> knownAssets;
+        size_t bytes = 0;
     };
     struct ScrubAudioResult {
         std::shared_ptr<GBytes> pcm;
@@ -312,7 +319,11 @@ private:
     void replaceProject(Project project, const QString &path);
     void mutate(const QString &message, const std::function<bool(GError **)> &operation);
     void commit(Project before, const QString &message);
-    void restore(std::vector<Snapshot> &from, std::vector<Snapshot> &to, const QString &message);
+    void commitLibraryChange(const QString &message, bool clearHistory = false);
+    void clearHistory();
+    void commitMediaUpdate(Project update, bool resetHistory, const QString &message);
+    void trimHistory();
+    void restore(std::vector<Snapshot> &from, std::vector<Snapshot> &to, const QString &message, bool redo);
     void refreshProject();
     void queueImport(ImportRequest request);
     void importFinished();
@@ -357,6 +368,7 @@ private:
     QString m_selectedClip;
     std::vector<Snapshot> m_undo;
     std::vector<Snapshot> m_redo;
+    size_t m_historyBytes = 0;
     quint64 m_revision = 0;
     quint64 m_savedRevision = 0;
     quint64 m_lastRevision = 0;

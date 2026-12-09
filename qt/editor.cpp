@@ -8,6 +8,11 @@
 #include "scrub_cache.hpp"
 #include "source_preview.hpp"
 #include "workspace.hpp"
+#include "history.hpp"
+
+extern "C" {
+#include "project_internal.h"
+}
 
 #include <QClipboard>
 #include <QFileInfo>
@@ -704,8 +709,7 @@ void EditorController::replaceProject(Project project, const QString &path)
     invalidatePlaybackPreview();
     m_project = std::move(project);
     m_projectPath = path;
-    m_undo.clear();
-    m_redo.clear();
+    clearHistory();
     m_documentToken = QUuid::createUuid();
     m_revision = ++m_lastRevision;
     m_savedRevision = m_revision;
@@ -837,7 +841,9 @@ void EditorController::startImport(ImportRequest request)
 void EditorController::importFinished()
 {
     ImportedMedia result = m_importJob.result();
-    Project before(er_project_copy(m_project.get()));
+    const guint assetsBefore = m_project->assets->len;
+    const guint foldersBefore = m_project->folders->len;
+    const guint hiddenBefore = m_project->hidden_media->len;
     std::vector<const ErAsset *> imported;
     QSet<const ErAsset *> seen;
     for (const QString &folder : result.folders) {
@@ -863,13 +869,13 @@ void EditorController::importFinished()
             result.errors.append(errorMessage(error, tr("Could not add a media file.")));
         }
     }
-    const auto count = m_project->assets->len - before->assets->len;
-    const bool changed = count || m_project->folders->len != before->folders->len ||
-                         m_project->hidden_media->len != before->hidden_media->len;
+    const auto count = m_project->assets->len - assetsBefore;
+    const bool changed = count || m_project->folders->len != foldersBefore ||
+                         m_project->hidden_media->len != hiddenBefore;
     const QString message = result.errors.isEmpty() ? tr("Imported %n media file(s)", nullptr, count)
                                                     : result.errors.join(u'\n');
     if (changed)
-        commit(std::move(before), message);
+        commitLibraryChange(message);
     else {
         Q_EMIT selectionChanged();
         setStatus(message);
@@ -910,14 +916,68 @@ void EditorController::selectClip(const QString &id)
 
 void EditorController::commit(Project before, const QString &message)
 {
-    if (m_undo.size() >= 64)
-        m_undo.erase(m_undo.begin());
-    m_undo.push_back({std::move(before), m_revision});
-    m_revision = ++m_lastRevision;
+    for (const auto &snapshot : m_redo)
+        m_historyBytes -= snapshot.bytes;
     m_redo.clear();
+    const size_t bytes = projectHistoryBytes(*before);
+    m_undo.push_back({std::move(before), m_revision, {}, bytes});
+    m_historyBytes += bytes;
+    const bool budgetExceeded = m_historyBytes > historyBudget;
+    trimHistory();
+    m_revision = ++m_lastRevision;
+    refreshProject();
+    setStatus(budgetExceeded ? tr("%1 — Old history released to stay within the memory budget.").arg(message) : message);
+    updateRecovery();
+}
+
+void EditorController::clearHistory()
+{
+    m_undo.clear();
+    m_redo.clear();
+    m_historyBytes = 0;
+}
+
+void EditorController::trimHistory()
+{
+    while (m_undo.size() + m_redo.size() > historyLimit || m_historyBytes > historyBudget) {
+        // Drop oldest undo first, then furthest redo; preserve the next step when it fits.
+        auto &stack = !m_undo.empty() ? m_undo : m_redo;
+        m_historyBytes -= stack.front().bytes;
+        stack.erase(stack.begin());
+    }
+}
+
+void EditorController::commitLibraryChange(const QString &message, bool resetHistory)
+{
+    if (resetHistory)
+        clearHistory();
+    // Library mutations survive undo: old saved revisions can no longer mean clean.
+    m_savedRevision = 0;
+    m_revision = ++m_lastRevision;
     refreshProject();
     setStatus(message);
     updateRecovery();
+}
+
+void EditorController::commitMediaUpdate(Project update, bool resetHistory, const QString &message)
+{
+    bool fitted = update->clips->len != m_project->clips->len;
+    for (guint i = 0; !fitted && i < update->clips->len; ++i) {
+        const auto *clip = static_cast<const ErClip *>(update->clips->pdata[i]);
+        const auto *old = er_project_clip(m_project.get(), clip->id);
+        fitted = !old || old->duration != clip->duration || old->source_start != clip->source_start;
+    }
+    if (fitted && !resetHistory) {
+        // Reload metadata belongs to the library; only the tail-fit is undoable.
+        Project before(er_project_copy(update.get()));
+        std::swap(before->clips, m_project->clips);
+        m_project = std::move(update);
+        m_savedRevision = 0;
+        commit(std::move(before), message);
+    } else {
+        m_project = std::move(update);
+        commitLibraryChange(message, resetHistory);
+    }
 }
 
 void EditorController::mutate(const QString &message, const std::function<bool(GError **)> &operation)
@@ -1135,23 +1195,73 @@ void EditorController::removeSelected()
         });
 }
 
-void EditorController::restore(std::vector<Snapshot> &from, std::vector<Snapshot> &to, const QString &message)
+void EditorController::restore(std::vector<Snapshot> &from, std::vector<Snapshot> &to, const QString &message, bool redo)
 {
     if (from.empty())
         return;
     if (m_workspace)
         m_workspace->waitForWrite();
-    to.push_back({std::move(m_project), m_revision});
-    m_project = std::move(from.back().project);
-    m_revision = from.back().revision;
+    Snapshot next = std::move(from.back());
     from.pop_back();
+    m_historyBytes -= next.bytes;
+    QSet<QString> known;
+    if (!redo)
+        for (guint i = 0; i < next.project->assets->len; ++i)
+            known.insert(text(static_cast<const ErAsset *>(next.project->assets->pdata[i])->id));
+    auto *merged = g_ptr_array_new_with_free_func(reinterpret_cast<GDestroyNotify>(er_asset_free));
+    if (!redo)
+        for (guint i = 0; i < next.project->assets->len; ++i) {
+            const auto *old = static_cast<const ErAsset *>(next.project->assets->pdata[i]);
+            const auto *now = er_project_asset(m_project.get(), old->id);
+            g_ptr_array_add(merged, er_project_copy_asset(now ? now : old));
+        }
+    for (guint i = 0; i < m_project->assets->len; ++i) {
+        const auto *now = static_cast<const ErAsset *>(m_project->assets->pdata[i]);
+        const bool present = er_project_asset(next.project.get(), now->id);
+        if (redo ? (!next.knownAssets.contains(text(now->id)) || present) : !present)
+            g_ptr_array_add(merged, er_project_copy_asset(now));
+    }
+    g_ptr_array_unref(next.project->assets);
+    next.project->assets = merged;
+    // Current folder paths win (a folder rename must never be undone).
+    // Union folders and exclusions, then prune roots no longer holding a library item.
+    for (guint i = 0; i < m_project->folders->len; ++i) {
+        const auto *folder = static_cast<const ErMediaFolder *>(m_project->folders->pdata[i]);
+        for (guint j = next.project->folders->len; j > 0;)
+            if (g_strcmp0(folder->id, static_cast<const ErMediaFolder *>(next.project->folders->pdata[--j])->id) == 0)
+                g_ptr_array_remove_index(next.project->folders, j);
+        g_ptr_array_add(next.project->folders, er_project_copy_folder(folder));
+    }
+    for (guint i = next.project->folders->len; i > 0;) {
+        const auto *f = static_cast<const ErMediaFolder *>(next.project->folders->pdata[--i]);
+        bool used = false;
+        for (guint j = 0; j < merged->len; ++j)
+            used |= er_media_path_suffix(f->path, static_cast<const ErAsset *>(merged->pdata[j])->path) != nullptr;
+        if (!used)
+            g_ptr_array_remove_index(next.project->folders, i);
+    }
+    for (guint i = 0; i < m_project->hidden_media->len; ++i) {
+        const auto *path = static_cast<const char *>(m_project->hidden_media->pdata[i]);
+        if (!g_ptr_array_find_with_equal_func(next.project->hidden_media, path, g_str_equal, nullptr))
+            g_ptr_array_add(next.project->hidden_media, g_strdup(path));
+    }
+    for (guint i = next.project->hidden_media->len; i > 0;)
+        if (!er_project_linked_folder(next.project.get(), static_cast<const char *>(next.project->hidden_media->pdata[--i])))
+            g_ptr_array_remove_index(next.project->hidden_media, i);
+    const size_t bytes = projectHistoryBytes(*m_project) +
+        (known.size() > m_project->assets->len ? (known.size() - m_project->assets->len) * 384 : 0);
+    to.push_back({std::move(m_project), m_revision, std::move(known), bytes});
+    m_historyBytes += bytes;
+    m_project = std::move(next.project);
+    m_revision = next.revision;
+    trimHistory();
     refreshProject();
     setStatus(message);
     updateRecovery();
 }
 
-void EditorController::undo() { restore(m_undo, m_redo, tr("Edit undone")); }
-void EditorController::redo() { restore(m_redo, m_undo, tr("Edit redone")); }
+void EditorController::undo() { restore(m_undo, m_redo, tr("Edit undone"), false); }
+void EditorController::redo() { restore(m_redo, m_undo, tr("Edit redone"), true); }
 
 void EditorController::moveClip(const QString &clipId, const QString &trackId, double start)
 {

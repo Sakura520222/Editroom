@@ -201,15 +201,15 @@ bool verify(const QString &ffmpeg, const QString &root, const QString &codec, in
     CHECK(pixels && decodedWidth > 0 && decodedHeight > 0);
     g_bytes_unref(pixels);
     CHECK(client.end());
-    // Characterize the known, disputed library-history difference explicitly.
+    // Imports belong to the library, not the editing history (Swift semantics).
     EditorController libraryHistory(std::make_shared<PreviewStore>());
     libraryHistory.importMedia({QUrl::fromLocalFile(source)});
     CHECK(waitFor([&] { return !libraryHistory.importing() && libraryHistory.assets().size() == 1; }));
     libraryHistory.undo();
-    CHECK(libraryHistory.assets().isEmpty());
+    CHECK(libraryHistory.assets().size() == 1 && !libraryHistory.canUndo() && !libraryHistory.canRedo());
     libraryHistory.redo();
     CHECK(libraryHistory.assets().size() == 1);
-    qInfo() << "KNOWN DIFFERENCE: Qt import is undoable; Swift preserves the library (owner decision pending)";
+    qInfo() << "PASS Swift library import history boundary";
     qInfo() << "PASS stage3" << codec << width << height << rate << "source audio streams" << audioStreams;
     return true;
 }

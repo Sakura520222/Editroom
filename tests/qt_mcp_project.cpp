@@ -159,7 +159,7 @@ bool verifyImport(McpClient &client, EditorController &editor, const Media &medi
         CHECK(!asset.value(u"id"_s).toString().isEmpty() && !asset.value(u"path"_s).toString().isEmpty());
     }
     CHECK(videos == 2 && audios == 1 && images == 1);
-    CHECK(editor.canUndo() && editor.dirty() && editor.importing() == false);
+    CHECK(!editor.canUndo() && !editor.canRedo() && editor.dirty() && editor.importing() == false);
 
     library = libraryList(client.call(ListMedia));
     CHECK(library.size() == 4);

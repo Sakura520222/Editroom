@@ -162,6 +162,11 @@ static ErMediaFolder *folder_copy(const ErMediaFolder *source)
     return folder;
 }
 
+ErMediaFolder *er_project_copy_folder(const ErMediaFolder *folder)
+{
+    return folder ? folder_copy(folder) : NULL;
+}
+
 void er_project_free_clip(gpointer data)
 {
     ErClip *clip = data;

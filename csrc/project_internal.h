@@ -8,6 +8,7 @@ const ErClip *er_project_place_span(ErProject *project, const char *asset_id, co
                                     const char *audio_track_id, double start, double source_start,
                                     double duration, GError **error);
 ErAsset *er_project_copy_asset(const ErAsset *asset);
+ErMediaFolder *er_project_copy_folder(const ErMediaFolder *folder);
 JsonObject *er_relink_preserved_metadata(JsonObject *extra);
 /* Returns the part of path under root, or NULL when path is outside root. */
 const char *er_media_path_suffix(const char *root, const char *path);

@@ -331,8 +331,14 @@ void EditorController::finishMediaRepair()
         }
         m_audioAnalysis->invalidate(changedWaveforms);
         if (changed) {
-            commit(std::exchange(m_project, std::move(update)),
-                   result.reload ? tr("Media reloaded") : tr("Media relinked"));
+            if (result.reload) {
+                commitMediaUpdate(std::move(update), false, tr("Media reloaded"));
+            } else {
+                m_project = std::move(update);
+                commitLibraryChange(tr("Media relinked"), result.oldFolder.isEmpty());
+            }
+        } else if (!result.reload && result.oldFolder.isEmpty()) {
+            commitLibraryChange(tr("Media path is unchanged"), true);
         } else {
             invalidatePlaybackPreview();
             invalidateScrubAudio();
@@ -383,7 +389,6 @@ void EditorController::applyMediaChanges()
     Project update(er_project_copy(m_project.get()));
     bool changed = false;
     bool refreshPreview = false;
-    QStringList addedFromDisk;
     QStringList changedWaveforms;
     const auto unavailableBefore = m_unavailableAssets;
     const auto foldersBefore = m_unavailableFolders;
@@ -412,7 +417,6 @@ void EditorController::applyMediaChanges()
             const guint before = update->assets->len;
             er_project_add_asset(update.get(), change.media.get(), nullptr);
             if (before != update->assets->len) {
-                addedFromDisk.append(change.path);
                 changed = true;
             }
         } else if (!change.assetId.isEmpty()) {
@@ -442,15 +446,7 @@ void EditorController::applyMediaChanges()
     m_mediaWatch->acknowledge(changes);
     m_audioAnalysis->invalidate(changedWaveforms);
     if (changed) {
-        auto previous = std::exchange(m_project, std::move(update));
-        // Undoing discovery also excludes the still-present file from the linked folder.
-        for (const QString &path : addedFromDisk) {
-            const QByteArray encoded = path.toUtf8();
-            if (er_project_linked_folder(previous.get(), encoded.constData()) &&
-                !er_project_path_hidden(previous.get(), encoded.constData()))
-                g_ptr_array_add(previous->hidden_media, g_strdup(encoded.constData()));
-        }
-        commit(std::move(previous), tr("Media updated from disk"));
+        commitMediaUpdate(std::move(update), false, tr("Media updated from disk"));
     } else {
         if (m_unavailableAssets != unavailableBefore || m_unavailableFolders != foldersBefore)
             Q_EMIT modelsChanged();
