@@ -32,6 +32,8 @@ ctest --test-dir build/qt-finish --no-tests=error --output-on-failure
 
 这是软件生命周期和内容验证，使用 SDL dummy audio / Qt offscreen，**不证明物理音画同步、4K60 实时性能或干净系统发行包可用性**。远端 CI 和发行包验证需另列实际 run 与结果。
 
+提交 `acfef68` 的 Windows Actions [48290816877](https://github.com/Sakura520222/Editroom/actions/runs/48290816877) **两 job 全绿**：C/GTK 24/24（49.47 秒）；Qt 窗口集成 1/1（15.16 秒）、其余 50/50（371.86 秒）及额外 200 次启停压力 1/1（83.95 秒）。两个 job 均实际从固定归档构建并加载补丁版 MLT。完整日志 `build/qt-mlt-ci.log`。
+
 ## 分发材料
 
 运行包 `licenses/` 包含 MLT 原始许可、补丁与 `MLT-LOCAL-CHANGES.txt`。对应源码包含原始源码归档、`patches/`、补丁哈希、`scripts/windows/build-mlt.sh` 和 `build-media-deps.sh`、AMF 哈希清单及构建配置；保留脚本相对目录，解压后可从该源码包根目录执行构建命令。源码包随运行包一并交付，不仅提供上游链接。

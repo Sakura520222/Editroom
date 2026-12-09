@@ -36,6 +36,8 @@
 
 ## 发现的差异与待决策
 
+> 以下为阶段 3 当时的历史状态。owner 于 2026-12-09 决定对齐 Swift；后续实现、200 步实测预算和最新验证见 [Qt 撤销边界与快照预算](qt-history-budget.md)，不再沿用下面的 `KNOWN DIFFERENCE` 断言。
+
 - **素材库历史**：Swift `EditorModel.importFiles` 直接追加素材，`undo/redo` 保留当前库和重定位；Qt `importFinished` 提交整份工程快照，`restore` 替换所有状态。新增测试明确刻画“导入 → 撤销库为空 → 重做恢复”，并打印 `KNOWN DIFFERENCE`，这不是 Swift 对齐通过；现有 `qt_media_edit` 还依赖重定位可撤销。需 owner 决定跟随 Swift 的库独立历史，还是保留 Qt 现行产品行为，涉及导入、重定位、目录监测和删除恢复，不在本轮擅改。
 - **历史深度**：Swift `mutate` 上限 200；Qt `commit` 为 64。当前六步链通过，不宣称深度等价；统一上限/内存预算待决定。
 - **工具入口与 UI 不是同一覆盖面**：Qt UI 存在局部遮罩/绿幕不代表已有 MCP `set_effects`；缺失三个工具仍保留未实现。

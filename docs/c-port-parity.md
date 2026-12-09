@@ -6,6 +6,8 @@
 
 ## Qt 迁移进度
 
+- [x] 2026-12-09 撤销语义后续：Qt 导入/重定位移出剪辑历史，素材删除恢复和 redo known-ID 边界对齐 Swift；历史从 64 提升至 200，附每工程 256 MiB 保留预算，大工程会提前淘汰旧步骤。实现提交 `0d55d43` 本机 53/53 通过；该提交的 Windows Qt scrubbing 堆损坏由后续 `acfef68` 的 MLT 所有权补丁修复，后者双 job 全绿。完整边界及证据见 [撤销预算报告](qt-history-budget.md)。下文阶段 3 的库历史差异和旧整库回滚描述为历史状态，不作为当前语义。
+
 - [x] 阶段 3 新增四组真实 H.264/H.265、不同分辨率/帧率、单/双源音流及中文空格路径的导入剪辑链 CTest，覆盖联动切分/修剪/移动/删除、失败回滚、六次撤销重做、入出点和保存重开；聚焦本机 1/1 通过（7.17 秒），提交 `0f9a4d0` 联合完整 **50/50 CTest 通过（177.78 秒）**，已注册 MCP 工程/剪辑专项全部复跑。MCP 44 个 Swift 声明与真实 Qt 清单比较，缺 `analyze_media`、`auto_edit`、`set_effects`，不勾选完整工具契约。素材库撤销/历史深度差异明确保留待 owner 决策，详细三档盘点与验证状态见 [阶段 3 行为验收](qt-edit-parity.md)。
 - [x] 阶段 3 提交 `0f9a4d0` 的 [Windows Actions](https://github.com/Sakura520222/Editroom/actions/runs/48092217752) C/GTK、Qt 两 job 全绿；Qt 独立集成 1/1 与其余 47/47 通过，新增编码媒体剪辑链 4.64 秒。此为源码验收，不代表真实 Swift UI、所有媒体格式、库历史等价或正式发行。
 - [x] 阶段 2：提交 `4fb89f5` 已 push，远端 Windows 源码 Actions 的 C/GTK、Qt 两 job 已通过（[48077848914](https://github.com/Sakura520222/Editroom/actions/runs/48077848914)）；Qt 独立集成 1/1 与其余 46/46 全绿。本机 Qt/GTK 联合完整 **49/49 CTest 通过，174.60 秒**，包含新增 Qt 公共控制器工程读写与四类路径测试。Swift 参考实际执行、构造夹具字段矩阵、离线路径与真实卷/SMB 的边界见 [工程兼容验收](qt-project-compatibility.md)。不代表真实 Swift GUI 样本验收完成。
@@ -30,7 +32,7 @@
 - [x] Qt 字幕面板可选用本机 `whisper-cli` 和模型进行离线识别，保存用户选择的程序、模型和语言，显示进度并允许取消。Windows 使用 whisper.cpp b5907、tiny.en Q5_1 模型和带延时英语音轨的素材，实测 Unicode 路径、源时间校正、修改素材后拒绝旧识别结果，以及将词级时间戳写回选中片段。自动语言和多语言准确度仍待验收。
 - [x] Qt 的 MCP `get_transcript` 可在后台转写整条原素材，返回以源时间为准的句子、停顿和可选的词级时间。`search_media` 用素材名称和已有转写匹配连续词组，查询不会启动识别。字幕面板和 MCP 共用按源文件及识别环境身份校验的本地缓存。Windows HTTP 和 stdio 验证了 1.384 秒的首词和短语命中，新进程可查回原结果，同大小同修改时间替换素材后旧结果失效。场景索引仍待迁移。[MCP 转写回归](../tests/qt_mcp_transcription.cpp)
 - [x] Qt 的 MCP `playback` 和 `history` 使用当前标签的播放控制和撤销历史。定位沿用 Qt 时间线范围。Qt 与 C/GTK 共用 `set_track` 和 `set_sequence`，每次有效修改提交一条历史，参数作为整体校验。HTTP 和 stdio 实测了原片切点两侧的换帧、轨道隐藏和撤销后的画面、序列尺寸与帧率及 HDR 设置，以及标签页隔离。[Qt MCP 时间线回归](../tests/qt_mcp_timeline.cpp) · [C 模型回归](../tests/track_edit.c)
-- [x] Qt 的 MCP `import_media`、`add_clip` 和 `save_project` 沿用 Swift 契约。导入先校验路径存在，文件夹保持关联并随后续扫描更新；`add_clip` 接受素材 ID 或名称，默认放在目标轨道末尾并按帧对齐，视频自动链接到该时段空闲的音轨，支持轨道、源起点与时长参数，锁定轨道和越界源起点报错；从未保存路径的工程拒绝 MCP 保存。导入和剪辑都提交到界面共用的撤销历史。真实素材实测了多文件与文件夹导入、默认与显式放置、保存后关闭标签从磁盘重开，以及 stdio 桥接追加剪辑并保存后的完整回读。[Qt MCP 工程回归](../tests/qt_mcp_project.cpp)
+- [x] Qt 的 MCP `import_media`、`add_clip` 和 `save_project` 沿用 Swift 契约。导入先校验路径存在，文件夹保持关联并随后续扫描更新；`add_clip` 接受素材 ID 或名称，默认放在目标轨道末尾并按帧对齐，视频自动链接到该时段空闲的音轨，支持轨道、源起点与时长参数，锁定轨道和越界源起点报错；从未保存路径的工程拒绝 MCP 保存。导入不占剪辑撤销步骤，剪辑提交到界面共用的撤销历史。真实素材实测了多文件与文件夹导入、默认与显式放置、保存后关闭标签从磁盘重开，以及 stdio 桥接追加剪辑并保存后的完整回读。[Qt MCP 工程回归](../tests/qt_mcp_project.cpp)
 - [x] Qt 的 MCP `delete_clips`、`duplicate_clip`、`detach_audio`、`reverse_clip`、`freeze_frame`、`set_audio` 和 `set_transition` 沿用 Swift 契约。删除作用于完整链接组并可波纹闭合空隙；复制按帧对齐落位并覆盖覆盖区间；反向切换链接组的源区间并镜像变速曲线；冻结帧在组内切分、插入静帧并把后续片段连同链接整体后移；电平与淡变按 -60…12 dB 和片段时长钳制；转场校验相邻切口与视频轨道，`make_room` 保留 0.5 秒头部且清除转场不还原修剪。错误文案与 Swift 一致，均作为单条历史提交。真实素材实测了全部工具的默认与显式参数、锁定与不存在 ID 的报错、撤销还原，以及 stdio 桥接删除冻结帧并保存后的回读。[Qt MCP 剪辑回归](../tests/qt_mcp_edits.cpp)
 - [x] Qt 的 MCP `add_title`、`set_title_style`、`add_solid`、`set_solid_color` 和 `delete_markers` 沿用 Swift 契约。标题默认选 V2 以上首个空闲轨道（无则新建），实色选择首个空闲视频轨道；标题的字词、字号、颜色、位置、描边与阴影，实色的十六进制颜色（含默认黑与非法报错），以及标记的单个、全部与空参删除均与上游一致，并经保存重开逐字节回读。字体名按原样透传（未做本机已装字体校验，与 Swift 的差异）。`er_project_add_text`/`er_project_add_solid` 增加可选轨道参数，GTK 与 Qt 调用点保持自动选轨行为。[Qt MCP 剪辑回归](../tests/qt_mcp_edits.cpp)
 - [x] Qt 的 MCP `list_looks`、`set_grade` 和 `set_speed_ramp` 沿用 Swift 契约。`list_looks` 返回九个内置 look；`set_grade` 接受 clip_ids 或单个 clip_id，look 支持内置名称与 .cube 路径（校验存在与三维表解析），曝光/对比/饱和、强度、色温色调与三段电平按上游范围钳制，enabled 关闭生效，全中性时清空调色（保存回读 grade 为空）；音频、标题与实色分别给出上游同款拒绝文案。`set_speed_ramp` 在链接组上以 `around` 缓入 `speed`、`ease` 控制过渡、`to` 省略时快段延伸到源末尾（退出速度即中段速度），`remove` 恢复匀速，越界与缺参文案一致。实测保存回读调色与曲线字段，以及 stdio 桥接共用的编辑链路。[Qt MCP 剪辑回归](../tests/qt_mcp_edits.cpp)
@@ -78,7 +80,7 @@
 - [x] `folders`、`hiddenMedia` 和导出目标进入 C 工程模型。目录搬迁会补齐目录内缺失素材及排除项的路径。手动刷新识别新增素材并尊重排除项。测试使用根据 Swift 字段构造的旧工程，覆盖中文子目录、空相对路径和同名文件。
 - [ ] 扩充工程兼容素材库。使用 Swift 实际生成的工程覆盖 `captionFixes` 的 UUID 键字典、`magicHistory` 及资产历史键，并验证 Swift → C → Swift 往返。当前 C 版保留部分附加 JSON，活动效果需逐项进入 C 的编辑状态和渲染图。
 - [x] 明确标注的构造夹具经真实 Swift Foundation 编解码，Qt 公共控制器保存重开后再由 Swift 回读，覆盖 `captionFixes` UUID 键字典、`magicHistory`、Data 与默认值；上项真实 GUI 工程和完整历史字段/效果组合仍不勾选。见 [逐字段矩阵](qt-project-compatibility.md)。
-- [x] Qt 媒体库支持嵌套目录、搜索、从剪辑找到素材、刷新、重新读取、素材和根目录重定位，以及从工程移除。真实窗口验证中文嵌套路径、离线标识、替换素材后两条联动轨从 8 秒裁到 3 秒，以及撤销后原路径和时长恢复。工程搬移会保留剪辑、素材 ID 和排除路径。[Qt 素材工作流测试](../tests/qt_media_edit.cpp)
+- [x] Qt 媒体库支持嵌套目录、搜索、从剪辑找到素材、刷新、重新读取、素材和根目录重定位，以及从工程移除。历史真实窗口验证中文嵌套路径、离线标识、替换素材后两条联动轨从 8 秒裁到 3 秒；原“撤销重定位恢复路径”语义已由后续 Swift 对齐取代，单文件重定位清空历史，重读缩短素材仅裁尾可撤销且保留新元数据。工程搬移会保留剪辑、素材 ID 和排除路径。[Qt 素材工作流测试](../tests/qt_media_edit.cpp)
 - [x] Qt 媒体库可从右键菜单打开原片监看。视频、静帧和纯音频均可打开，带时长的素材可播放、暂停、逐帧和拖动。实际窗口及联动测试验证源片播放时可回到时间线，项目播放头和选中剪辑保持原状态，随后可继续播放项目。工作区切换和当前源文件变化会关闭原片监看。[原片监看测试](../tests/qt_source_preview.cpp) [项目联动测试](../tests/qt_integration.cpp)
 - [x] Qt 在启动、重新聚焦及活动工程期间检查文件变化。Windows 在后台轮询，避免观察器阻挡目录改名。实测新增、稳定替换、整目录改名、离线与再出现、相同大小和时间戳的文件替换，以及撤销后同一磁盘变化不会重复应用。超出观察范围的移动可手动重定位。[素材监测测试](../tests/qt_media_watch.cpp)
 - [ ] 实测 Windows Explorer 文件关联和窗口激活。~~macOS Finder/Dock 及素材监测~~ **owner 决定移出范围（2026-12-09）**。

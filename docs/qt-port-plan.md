@@ -4,7 +4,7 @@
 
 目标是在 Windows 11 x64 复刻仓库内 macOS Swift 版的行为。**owner 决定移出范围（2026-12-09）**：不再投入 macOS 构建、parity 或发行验收，不追 Apple Silicon runner 容量；历史记录保留，后文历史中的 macOS 待验项均不再是当前门禁。共享 C++20 / Qt 6 Quick / C17 和平台抽象保持可移植，Swift 仍为行为基准。行为依据为 `Editroom/`、`Editroom/App/SelfTest.swift`，逐项验收见 [功能对照](c-port-parity.md)。不得删除 Swift/Xcode 和 C/GTK 基准，不改变 `.room` / `.cutplay` 语义。
 
-当前顺序：阶段 4 长 GOP、双轨同步及 H.264/H.265 4K60 基线 → 单独派发 Qt Linguist i18n（全界面 tr/qsTr、zh-CN/en-US、lupdate/lrelease、设置切换与布局验证）→ MCP `analyze_media` / `auto_edit` / `set_effects` 对照 Swift 补齐 44 工具并保留 `cancel_export`。两个撤销语义决定仍挂起，不阻塞阶段 4。
+当前顺序：阶段 4 长 GOP、双轨同步及 H.264/H.265 4K60 基线 → 撤销语义与历史上限对齐 Swift（已派发，见 [撤销预算](qt-history-budget.md)）→ 单独派发 Qt Linguist i18n（全界面 tr/qsTr、zh-CN/en-US、lupdate/lrelease、设置切换与布局验证）→ MCP `analyze_media` / `auto_edit` / `set_effects` 对照 Swift 补齐 44 工具并保留 `cancel_export`。撤销 owner 决策已落定；阶段 4 物理输出同步和 4K60 实时性能遗留仍独立保留。
 
 本次接手时已有大量未提交 C、Qt、测试与 CI 实现，并非空白骨架。保留这些实现作为现行基础，不退回最小演示应用。阶段 1 按 owner 要求直接在 `main` 整理，未新建迁移分支；阶段 2 owner 进一步授权小步提交并 push、运行真实 Actions，覆盖此前“不 push、不运行远端 CI”的限制。接手起点为 `fe9983c`。既往测试记录不等同于本次重新验收或完整迁移完成。
 
