@@ -2,7 +2,9 @@
 
 ## 范围与现状（2026-12-08）
 
-目标是在 Windows 11 x64 复刻仓库内 macOS Swift 版的行为，再以同一套 C++20 / Qt 6 Quick / C17 核心支持 macOS。行为依据为 `Editroom/`、`Editroom/App/SelfTest.swift`，逐项验收见 [功能对照](c-port-parity.md)。不得删除 Swift/Xcode 和 C/GTK 基准，不改变 `.room` / `.cutplay` 语义。
+目标是在 Windows 11 x64 复刻仓库内 macOS Swift 版的行为。**owner 决定移出范围（2026-12-09）**：不再投入 macOS 构建、parity 或发行验收，不追 Apple Silicon runner 容量；历史记录保留，后文历史中的 macOS 待验项均不再是当前门禁。共享 C++20 / Qt 6 Quick / C17 和平台抽象保持可移植，Swift 仍为行为基准。行为依据为 `Editroom/`、`Editroom/App/SelfTest.swift`，逐项验收见 [功能对照](c-port-parity.md)。不得删除 Swift/Xcode 和 C/GTK 基准，不改变 `.room` / `.cutplay` 语义。
+
+当前顺序：阶段 4 长 GOP、双轨同步及 H.264/H.265 4K60 基线 → 单独派发 Qt Linguist i18n（全界面 tr/qsTr、zh-CN/en-US、lupdate/lrelease、设置切换与布局验证）→ MCP `analyze_media` / `auto_edit` / `set_effects` 对照 Swift 补齐 44 工具并保留 `cancel_export`。两个撤销语义决定仍挂起，不阻塞阶段 4。
 
 本次接手时已有大量未提交 C、Qt、测试与 CI 实现，并非空白骨架。保留这些实现作为现行基础，不退回最小演示应用。阶段 1 按 owner 要求直接在 `main` 整理，未新建迁移分支；阶段 2 owner 进一步授权小步提交并 push、运行真实 Actions，覆盖此前“不 push、不运行远端 CI”的限制。接手起点为 `fe9983c`。既往测试记录不等同于本次重新验收或完整迁移完成。
 
@@ -24,15 +26,17 @@
 
 ## 阶段与验收门
 
-每阶段先通过配置、构建、CTest，再记录真实窗口与媒体证据；不把“链接成功”当作功能达标。阶段间保留 Swift 与 GTK 可构建入口。
+当前门仅针对 Windows。**owner 决定移出范围（2026-12-09）**：历史上的 macOS 构建、parity、发行、路径书签和 runner 容量事项保留为历史，不再复验或作为门禁；共享代码与平台抽象仍可移植，Swift 继续作 Windows 行为基准。
+
+每阶段先通过 Windows UCRT64 配置、构建、CTest，再记录真实 Windows 窗口与媒体证据；不把“链接成功”当作功能达标。保留 Swift 与 GTK 源码基准；macOS Qt 构建不作为阶段门。
 
 1. **Qt 构建和启动（本次门）**：UCRT64、C17 + C++20、Qt Quick/QML；新构建目录从源码生成 `editroom_qt.exe` 和 GTK 基准；Qt 独立配置 `ER_BUILD_GTK=OFF` 也可构建。原生 `windows` 平台实际创建并显示窗口，至少交付一帧，再自动退出 0；`offscreen` 仅是额外自动测试。GitHub Actions 配置提交但远端执行单列。当前完成证据见文末。
-2. **工程互读与重定位**：使用 Swift 实际生成的旧 `.cutplay`、现行 `.room`、含全可选字段的样本，做 Swift → C/Qt → Swift 回读。验证 UUID、默认值、未知附加字段、字幕词典、Magic 历史、相对/绝对路径、目录搬迁、手动批量重定位；跨盘符、UNC、中文空格路径、macOS 路径明确测试。不得仅凭 C 自己写自己读宣称 Swift 互通。
+2. **工程互读与重定位**：使用 Swift 实际生成的旧 `.cutplay`、现行 `.room`、含全可选字段的样本，做 Swift → C/Qt → Swift 回读。验证 UUID、默认值、未知附加字段、字幕词典、Magic 历史、相对/绝对路径、目录搬迁、手动批量重定位；跨盘符、UNC 和中文空格路径明确测试。~~macOS 路径测试~~ **owner 决定移出范围（2026-12-09）**。不得仅凭 C 自己写自己读宣称 Swift 互通。
 3. **素材与命令**：文件/目录/拖放导入，经 C ABI 放置、音画链接、切分、修剪、移动、覆盖、轨道锁定、波纹、剪贴板；一次交互一条撤销事务、失败整批回滚。Qt 与 MCP 可交叉编辑并撤销；保存重开后验证同一状态。
-4. **长 GOP 与同步**：带音频的 4K、长 GOP、B 帧、VFR；重复快速 seek/拖动/松手精确定位、seek → play、双视频双音轨切点、循环和暂停续播。记录 P50/P95 定位延迟、屏幕呈现、掉帧/内存、物理设备音画偏差；代理仅允许作为实现策略，最终帧与原片一致。量化门限须在目标硬件及 Swift 对照测试后确定，不能用代理缓存成功代替实时性能验收。
-5. **实际导出与完整桌面工作流**：H.264/AAC、HEVC、WAV、范围与画幅、队列/取消/原目标保护，解码回读验证帧数、切点、同步、混音。扩展属性、效果、字幕、Magic/MCP、设置与快捷键、恢复、文件关联与更新，逐项清掉功能清单未验项。HEVC 小尺寸/对齐、恒速与变速保音高、HDR 各自独立验收，不互相推断。
+4. **长 GOP 与同步**：带音频的 4K、长 GOP、B 帧、VFR；重复快速 seek/拖动/松手精确定位、seek → play、双视频双音轨切点、循环和暂停续播。记录 P50/P95 定位延迟、画面回调/节奏、掉帧/内存；默认离线内容偏差 ≤ 半帧。屏幕实际呈现和物理设备音画偏差需要相应 Windows 硬件；代理仅允许作为实现策略，最终帧与原片一致。性能不能达标则报告实测数据并挂起优化，不将代理正确性算作实时性能通过。
+5. **实际导出与完整桌面工作流**：H.264/AAC、HEVC、WAV、范围与画幅、队列/取消/原目标保护，解码回读验证帧数、切点、同步、混音。扩展属性、效果、字幕、Magic/MCP、设置与快捷键、恢复、Windows 文件关联与更新，逐项清掉功能清单未验项。HEVC 小尺寸/对齐、恒速与变速保音高、HDR 各自独立验收，不互相推断。
 
-阶段 2–5 已有大量实现和历史本机证据，仍必须按门重新审计。尤其 Magic、场景索引、快捷键重绑、完整 HDR、复杂 4K60 实时播放与 macOS 尚未完成；不能因阶段 1 通过宣布完整替代 Swift。
+阶段 2–5 已有大量实现和历史本机证据，仍必须按 Windows 门重新审计。尤其 Magic、场景索引、快捷键重绑、完整 HDR、复杂 4K60 实时播放尚未完成；不能因已有阶段通过宣布完整替代 Swift。macOS 已按 2026-12-09 owner 决定移出范围。
 
 ## Windows 工具链与依赖
 
@@ -99,18 +103,18 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
 - `.github/workflows/windows-release.yml` 已有独立 LGPL 媒体构建、双前端测试和便携包/源码包/校验清单，`scripts/windows/verify-qt-archive.ps1` 可验证最终 ZIP。后续在 owner 授权 push 后关联 Actions run URL、提交 SHA、最终资产 SHA-256；当前未触发，远端成功尚未知。
 - 后续 CI 加依赖包归档/哈希检查、失败日志与测试证据上传、固定环境矩阵；正式发行使用同一份已验证产物，不在发布步骤重新编译。
 - 干净 Windows 11 VM（无 MSYS2/Qt/FFmpeg/开发 PATH）验收实际导入、双轨剪切、拖动、保存重开、导出与更新；系统 PATH 隔离或新解压路径仅是部分部署验证，不能代替 VM。
-- `.github/workflows/macos-ci.yml` 及 `scripts/macos/` 是共享 Qt/C++/C 路线的准备；Apple Silicon 原生窗口、音频、Finder/Dock、路径权限/书签、签名/公证、无 Homebrew 依赖运行均需 macOS 实机或 runner。保留现有 Swift release 流程直到完整替代验收。
+- `.github/workflows/macos-ci.yml` 已按 **owner 决定移出范围（2026-12-09）** 改为仅手动触发，`scripts/macos/` 及既往实现和证据保留但不继续修复/验收。Windows C/GTK 与 Qt 源码 job 继续作为当前门禁；不改上游 Swift release 流程。
 
 ## 风险、待验证和 owner 决策
 
 - [ ] **阶段 3 库与历史语义决策**：Swift 的导入/重定位库状态不随剪辑撤销，Qt 当前整份快照可撤销且已有素材管理测试依赖它；Swift 历史上限 200，Qt 为 64。新增 `editroom_qt_edit_parity_test` 刻画现状并标为已知差异，不按对齐通过；决定统一行为及内存预算后再联动修改导入、重定位、目录监测和删除恢复。双源音流目前只放置一条链接音频，不宣称支持源流选择/全部流展开。证据见 [阶段 3 验收](qt-edit-parity.md)。
-- [ ] **文件兼容**：构造夹具已通过真实 Foundation Codable 与 Qt 双向逐字段回读，覆盖 UUID 字典、magicHistory 及离线跨盘符/UNC 回退；真实 Swift GUI 夹具、全可选字段组合、未知字段完整保留、真实跨卷/SMB 和 macOS 安全书签仍待补验。禁止另造 Qt 格式。
+- [ ] **文件兼容**：构造夹具已通过真实 Foundation Codable 与 Qt 双向逐字段回读，覆盖 UUID 字典、magicHistory 及离线跨盘符/UNC 回退；真实 Swift GUI 夹具、全可选字段组合、未知字段完整保留、真实跨卷/SMB 仍待补验。~~macOS 安全书签仍待补验~~ **owner 决定移出范围（2026-12-09）**。禁止另造 Qt 格式。
 - [ ] **共享状态与线程**：所有 UI/MCP 修改到单一可变工程；任务快照、版本戳、取消、析构顺序与关闭标签的设备释放持续压力测试，避免 UAF 与陈旧结果覆盖。
 - [ ] **真实媒体能力**：长 GOP/VFR/4K60 的屏幕帧节奏和物理声卡同步；变速保音高块接缝、反向、HEVC 尺寸/驱动差异、HDR 混合与效果、相机 Log 原片。性能不足必须如实记录。
 - [ ] **跨平台替代**：Windows 无 Apple Speech/Vision/Foundation Models，离线 Whisper 是现有转写适配，不等价于完整 Apple 场景搜索、Voice Isolation 或 Magic Local；后端选择、模型体积与分发许可需 owner 决策。
 - [ ] **Qt/媒体许可**：发行前按实际 DLL、QML 模块、插件核对 Qt Core/Gui/Qml/Quick/QuickControls2/Concurrent/Network 和各传递依赖，动态替换能力、许可证文本、对应源码与构建材料、用户重新链接权利；不能把 MIT 仓库许可推及 Qt/MLT/FFmpeg。避免 GPL-only Qt 模块；媒体独立 LGPL 配方禁用 GPL/nonfree，核对最终 buildconf 与 MLT 插件而非只看开关。
-- [ ] **发行信任与平台**：更新源授权、签名和哈希信任链、Windows 代码签名、macOS 签名/公证、GitHub Release 权限需 owner 决策；本次不提交密钥，不对外发布。
-- [ ] **可复现/干净系统**：完整 MSYS2 锁定包集及源码归档、最终 Qt 发布包、无工具链 VM 和真实 macOS 均待单独验收；Windows 源码 Actions 已多次通过，不等同于发行包验收。
+- [ ] **发行信任与平台**：更新源授权、签名和哈希信任链、Windows 代码签名、GitHub Release 权限需 owner 决策；本次不提交密钥，不对外发布。~~macOS 签名/公证~~ **owner 决定移出范围（2026-12-09）**。
+- [ ] **可复现/干净系统**：完整 MSYS2 锁定包集及源码归档、最终 Qt 发布包、Windows 无工具链 VM 待单独验收；Windows 源码 Actions 已多次通过，不等同于发行包验收。~~真实 macOS 验收~~ **owner 决定移出范围（2026-12-09）**。
 
 ## 本次阶段 1 结果
 
@@ -142,4 +146,6 @@ Qt smoke passed: platform=windows visible= true exposed= true size= QSize(1280, 
 
 阶段 2 使用明确标注的构造夹具，新增 Qt 公共控制器读写及四类重定位 CTest，本机联合完整 49/49 通过（174.60 秒）；提交 `e2df731` 的 [Windows 源码 Actions](https://github.com/Sakura520222/Editroom/actions/runs/48084731260) 两 job 全绿。[Intel macOS 互读 job](https://github.com/Sakura520222/Editroom/actions/runs/48084731284/job/147542037118) 使用 Swift 6.1.2 实际编译 Foundation 参考程序，两种后缀的 Swift → Qt → Swift 及 Qt → Swift 逐字段比较通过，项目 CTest 6/6（53.76 秒）。Apple Silicon job 因无 runner 未开始构建而取消，整个 macOS run 不算全绿，保留“待 runner 容量”，不反复消耗重试。逐字段矩阵、来源、限制和链接见 [阶段 2 工程兼容验收](qt-project-compatibility.md)。真实 Swift GUI 夹具、干净 Windows VM、许可证发布核对及完整 macOS 验收仍未完成。
 
-阶段 3 提交 `0f9a4d0` 新增真实编码媒体的 Qt/MCP 混合编辑链，本机完整 **50/50 CTest（177.78 秒）**，Windows [48092217752](https://github.com/Sakura520222/Editroom/actions/runs/48092217752) 双 job 全绿。已完成三档盘点和 Swift 44 项 MCP 工具运行时差集，保留三个缺失工具；库撤销与历史深度属于本节待 owner 决策，不以通过测试掩盖差异。Whisper 转写与 4K60 性能不属基础导入/剪辑验收，分别留字幕阶段与阶段 4。覆盖、限制及决定选项见 [阶段 3 行为验收](qt-edit-parity.md)。
+阶段 3 提交 `0f9a4d0` 新增真实编码媒体的 Qt/MCP 混合编辑链，本机完整 **50/50 CTest（177.78 秒）**，Windows [48092217752](https://github.com/Sakura520222/Editroom/actions/runs/48092217752) 双 job 全绿。已完成三档盘点和 Swift 44 项 MCP 工具运行时差集，保留三个缺失工具；库撤销与历史深度属于本节待 owner 决策，不以通过测试掩盖差异。Whisper 转写留字幕阶段。阶段 4 长 GOP / 4K60 证据见 [阶段 4 验收](qt-stage4-long-gop.md)，性能未达实时则明确挂起优化。
+
+owner 排期：阶段 4 之后单独交付 **Qt Linguist i18n**（C++ `tr()` / QML `qsTr()` 全界面覆盖、zh-CN/en-US `.ts`、CMake lupdate/lrelease、设置语言切换、布局切换验证）；随后 **补齐 MCP** `analyze_media`、`auto_edit`、`set_effects`，对照 Swift 44 项全集并为三工具增行为验收测试，保留 Qt 扩展 `cancel_export`。两项尚未在本阶段实现或勾选。

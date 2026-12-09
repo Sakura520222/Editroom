@@ -69,3 +69,12 @@ jobs:
         run: |
           ctest --test-dir build/ci-qt --tests-regex '^editroom_qt_integration$' --no-tests=error --output-on-failure
           ctest --test-dir build/ci-qt --exclude-regex '^editroom_qt_integration$' --no-tests=error --output-on-failure
+      - name: Preserve long GOP measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-stage4-metrics
+          path: |
+            build/ci-qt/stage4-sd/metrics.json
+            build/ci-qt/stage4-uhd/metrics.json
+          if-no-files-found: warn

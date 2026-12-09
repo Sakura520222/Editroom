@@ -2,14 +2,14 @@
 
 行为基准为本仓库 Swift 版 `ebbcf8e`。功能清单来自 [README](../README.md)、[应用菜单](../Editroom/App/EditroomApp.swift#L243)、[快捷键动作](../Editroom/App/Shortcuts.swift#L105)、[项目模型](../Editroom/Model/Project.swift)、[MCP 工具定义](../Editroom/MCP/MCPTools.swift)和 [Swift 自测](../Editroom/App/SelfTest.swift)。Swift 自测用例名称用于定位行为和素材要求。
 
-交付目标使用 C++20 应用层和 Qt 6 Quick/QML 界面，通过 C ABI 复用现有 C17 工程模型与剪辑命令，媒体层继续使用 MLT 和 FFmpeg。先交付 Windows 11 x64，再用共享代码适配 macOS。下文已勾选的 C/GTK 实测是回归基准，切换主入口前仍需通过 Qt 应用的正常操作路径验证。
+交付目标使用 C++20 应用层和 Qt 6 Quick/QML 界面，通过 C ABI 复用现有 C17 工程模型与剪辑命令，媒体层继续使用 MLT 和 FFmpeg。当前只验收 Windows 11 x64；**macOS 构建、parity、发行及 runner 容量工作已按 owner 决定移出范围（2026-12-09）**，下文历史记录及未完成项保留，不再作为当前门禁；Swift 仍作为 Windows 行为基准且平台抽象保持可移植。下文已勾选的 C/GTK 实测是回归基准，切换主入口前仍需通过 Qt 应用的正常操作路径验证。
 
 ## Qt 迁移进度
 
 - [x] 阶段 3 新增四组真实 H.264/H.265、不同分辨率/帧率、单/双源音流及中文空格路径的导入剪辑链 CTest，覆盖联动切分/修剪/移动/删除、失败回滚、六次撤销重做、入出点和保存重开；聚焦本机 1/1 通过（7.17 秒），提交 `0f9a4d0` 联合完整 **50/50 CTest 通过（177.78 秒）**，已注册 MCP 工程/剪辑专项全部复跑。MCP 44 个 Swift 声明与真实 Qt 清单比较，缺 `analyze_media`、`auto_edit`、`set_effects`，不勾选完整工具契约。素材库撤销/历史深度差异明确保留待 owner 决策，详细三档盘点与验证状态见 [阶段 3 行为验收](qt-edit-parity.md)。
 - [x] 阶段 3 提交 `0f9a4d0` 的 [Windows Actions](https://github.com/Sakura520222/Editroom/actions/runs/48092217752) C/GTK、Qt 两 job 全绿；Qt 独立集成 1/1 与其余 47/47 通过，新增编码媒体剪辑链 4.64 秒。此为源码验收，不代表真实 Swift UI、所有媒体格式、库历史等价或正式发行。
 - [x] 阶段 2：提交 `4fb89f5` 已 push，远端 Windows 源码 Actions 的 C/GTK、Qt 两 job 已通过（[48077848914](https://github.com/Sakura520222/Editroom/actions/runs/48077848914)）；Qt 独立集成 1/1 与其余 46/46 全绿。本机 Qt/GTK 联合完整 **49/49 CTest 通过，174.60 秒**，包含新增 Qt 公共控制器工程读写与四类路径测试。Swift 参考实际执行、构造夹具字段矩阵、离线路径与真实卷/SMB 的边界见 [工程兼容验收](qt-project-compatibility.md)。不代表真实 Swift GUI 样本验收完成。
-- [x] 阶段 2 Swift 存储层互读：提交 `e2df731` 的 [Windows Actions](https://github.com/Sakura520222/Editroom/actions/runs/48084731260) 全绿；[Intel macOS 互读 job](https://github.com/Sakura520222/Editroom/actions/runs/48084731284/job/147542037118) 实际编译 Swift 6.1.2 Foundation 参考，构造 `.cutplay` / `.room` 的 Swift → Qt → Swift 与 Qt → Swift 逐字段通过，项目测试 **6/6，53.76 秒**。Apple Silicon job 未取得 runner 后取消，完整 macOS/arm64 验收仍待 runner 容量。
+- [x] （历史）阶段 2 Swift 存储层互读：提交 `e2df731` 的 [Windows Actions](https://github.com/Sakura520222/Editroom/actions/runs/48084731260) 全绿；[Intel macOS 互读 job](https://github.com/Sakura520222/Editroom/actions/runs/48084731284/job/147542037118) 实际编译 Swift 6.1.2 Foundation 参考，构造 `.cutplay` / `.room` 的 Swift → Qt → Swift 与 Qt → Swift 逐字段通过，项目测试 **6/6，53.76 秒**。Apple Silicon job 未取得 runner 后取消。~~完整 macOS/arm64 验收仍待 runner 容量~~ **owner 决定移出范围（2026-12-09）**；不再等待容量或复验。
 
 - [x] 2026-12-08 本次阶段 1 重新验收：沿用遗留实现，在 `main`（owner 明确指定）用新目录 `build/qt-port-stage1` 完成 Qt/GTK 联合源码构建与 **44/44 CTest**；Qt-only 新目录源码构建与原生启动、GTK-only 新目录构建分别通过。原生 Windows/D3D11 窗口为 1280×800，确认 `visible=true`、`exposed=true` 和 `frameSwapped=true` 后退出 0。当前是 UCRT64 开发依赖验证，未重验历史发行 ZIP、真实 Whisper、4K60 或干净系统；后续 Windows 远端 CI 通过证据见上方阶段 2 记录。命令、版本锁、EXE 哈希、日志位置、阶段门和后续风险见 [Qt 迁移计划](qt-port-plan.md)。下列较早功能证据保留，不能视为本次全部重新验收。
 - [x] Windows UCRT64 可用 `-DER_BUILD_QT=ON -DER_BUILD_GTK=OFF` 单独构建 Qt 应用。C++20 控制器通过 C ABI 使用当前的 C17 工程与媒体代码。Qt 编辑、撤销重做和 MCP 修改同一个工程，预览线程和导出任务读取对应快照。
@@ -46,11 +46,11 @@
 - [x] Qt 音频片段按可见区间绘制源 RMS 波形，随裁剪、倒放、变速和片段增益取样。音轨显示分轨电平，监看区显示主输出左右声道。Windows 窗口验证了实际波形、播放电平、暂停清空和试听指针对应的电平。电平按 Swift 的源波形估算。Qt 的波形和 C 混音分析在重启后可复用用户缓存，同尺寸同时间戳的源文件替换或缓存损坏会触发重建。[波形回归](../tests/audio_waveform.c) · [磁盘缓存回归](../tests/audio_waveform_cache.c) · [Qt 电平回归](../tests/qt_audio_scrub.cpp)
 - [x] Qt 音轨右键菜单可以设置触发轨和压低幅度。改动可撤销，设置随 `.room` 保存和重开。双轨素材验证了触发前渐降、短间隔保持、重叠包络插值、结束后恢复，以及静音和独奏时的处理。正常播放的 48 kHz SDL 回读在稳定段测得 −18 dB。WAV 导出重采样和试听 PCM 逐字节一致。[自动压低音量回归](../tests/audio_duck.c)
 - [x] Qt 接入空闲自动保存、最近工程及工作区恢复。连续两次强制终止后，按原顺序恢复了已命名、未命名及空白标签，并激活上次选中的未命名工程。测试还覆盖旧会话迁移、另存为、放弃修改、原文件重现和恢复快照重名冲突。[工作区测试](../tests/qt_workspace.cpp)
-- [x] Qt 接收命令行、应用内拖放和系统文件打开事件。已实测中文路径的进程间转发、主进程异常终止后接管、启动与运行时分派、重复项目和并发导入排队，以及混合拖放后在实际窗口生成联动音视频轨。Windows 便携包提供可选的「打开方式」注册脚本。Windows Explorer 实际关联及 macOS Finder/Dock 实机仍待验收。[Qt 集成测试](../tests/qt_integration.cpp)
+- [x] Qt 接收命令行、应用内拖放和系统文件打开事件。已实测中文路径的进程间转发、主进程异常终止后接管、启动与运行时分派、重复项目和并发导入排队，以及混合拖放后在实际窗口生成联动音视频轨。Windows 便携包提供可选的「打开方式」注册脚本。Windows Explorer 实际关联仍待验收；~~macOS Finder/Dock 实机~~ **owner 决定移出范围（2026-12-09）**。[Qt 集成测试](../tests/qt_integration.cpp)
 - [x] 本地 Qt 便携包以独立 LGPL 媒体库构建，附 Qt 对应源码和 SHA-256。含中文和空格的暂存路径在移除 MSYS2 的 `PATH` 后通过实际编辑、媒体回读和导出验证。构建命令见 [Windows 构建与发版](../scripts/windows/README.md)。
 - [x] Windows 标签工作流同时构建 GTK 和 Qt，分别验证便携运行，再用一份 SHA-256 清单核对两套运行包和对应源码。本地以工作流相同的双前端发行配置通过 23 项 CTest。稳定版和预发布草稿参数、校验失败及标签提交不匹配已通过离线模拟。[Windows 发版工作流](../.github/workflows/windows-release.yml)
-- [ ] Qt 首发发行及 macOS 工作流待验收。实测措辞区分本地开发、独立 LGPL 媒体库发布构建、干净路径验证、干净系统验证和 GitHub 托管工作流结果。
-- [ ] [macOS Apple Silicon CI](../.github/workflows/macos-ci.yml) 配置了独立依赖检查、CTest 和原生 Cocoa 工程启动验证，并对重新部署的开发应用包用系统 PATH 验证媒体导出和播放。实际 macOS runner、独立 LGPL 依赖构建和无 Homebrew 环境验收仍待完成。[构建脚本](../scripts/macos/build-and-test.sh) · [应用包脚本](../scripts/macos/package-qt.sh)
+- [ ] Windows Qt 首发发行仍待验收。实测措辞区分本地开发、独立 LGPL 媒体库发布构建、干净路径验证、干净系统验证和 Windows GitHub 托管工作流结果。
+- [ ] （历史）[macOS Qt workflow](../.github/workflows/macos-ci.yml) 曾包含依赖检查、CTest 和 Cocoa 启动验证，保留 workflow 与脚本作为历史记录。~~真实 macOS runner、独立 LGPL 依赖构建和无 Homebrew 环境验收仍待完成~~ **owner 决定移出范围（2026-12-09）**；workflow 现仅手动触发，不修复、不重试。
 
 ## 已验证的 C/GTK 基准
 
@@ -81,9 +81,9 @@
 - [x] Qt 媒体库支持嵌套目录、搜索、从剪辑找到素材、刷新、重新读取、素材和根目录重定位，以及从工程移除。真实窗口验证中文嵌套路径、离线标识、替换素材后两条联动轨从 8 秒裁到 3 秒，以及撤销后原路径和时长恢复。工程搬移会保留剪辑、素材 ID 和排除路径。[Qt 素材工作流测试](../tests/qt_media_edit.cpp)
 - [x] Qt 媒体库可从右键菜单打开原片监看。视频、静帧和纯音频均可打开，带时长的素材可播放、暂停、逐帧和拖动。实际窗口及联动测试验证源片播放时可回到时间线，项目播放头和选中剪辑保持原状态，随后可继续播放项目。工作区切换和当前源文件变化会关闭原片监看。[原片监看测试](../tests/qt_source_preview.cpp) [项目联动测试](../tests/qt_integration.cpp)
 - [x] Qt 在启动、重新聚焦及活动工程期间检查文件变化。Windows 在后台轮询，避免观察器阻挡目录改名。实测新增、稳定替换、整目录改名、离线与再出现、相同大小和时间戳的文件替换，以及撤销后同一磁盘变化不会重复应用。超出观察范围的移动可手动重定位。[素材监测测试](../tests/qt_media_watch.cpp)
-- [ ] 实测 Windows Explorer 与 macOS Finder/Dock 的文件关联和窗口激活，以及 macOS 素材监测。
+- [ ] 实测 Windows Explorer 文件关联和窗口激活。~~macOS Finder/Dock 及素材监测~~ **owner 决定移出范围（2026-12-09）**。
 - [x] 跨盘符、UNC、相对路径、可选字段缺失四类离线重定位进入 CTest：验证目标存在时回退、保存/重开、目标缺失时保留离线路径；Unicode 路径在同一测试覆盖。见 [矩阵与限制](qt-project-compatibility.md)。
-- [ ] 真实跨卷另存、SMB 凭据/权限、Unicode 工作区全流程及 macOS 书签有效性仍待验证。GLib 路径处理和文件监控承担通用文件行为，Windows 同盘更名跟踪需验证文件身份。
+- [ ] 真实跨卷另存、SMB 凭据/权限、Unicode 工作区全流程仍待验证。GLib 路径处理和文件监控承担通用文件行为，Windows 同盘更名跟踪需验证文件身份。~~macOS 书签有效性~~ **owner 决定移出范围（2026-12-09）**。
 - [ ] 移植 `RELINK`、`RELOAD`、`OPENING`、`IMPORT SHOWN`、`PROMISED FILES`、`REPLACED FILE`、`RELOAD ROTATED`、`FOLDERS`、`MEDIA DELETE`、`PASTE ACROSS` 和历史工程样本。
 
 ## 编辑、时间线与播放
@@ -100,7 +100,7 @@
 - [x] 恒速、冻结帧和当前版的反向播放进入 C 工程和预览导出。C 媒体层的恒速音频经 FFmpeg `atempo` 保持音高。Windows 独立 LGPL 构建实测 2× 的 440 Hz 振幅为 0.1413，原速为 0.1414。含 44.1 kHz AAC 的 VFR 素材通过 1.5×、2.5× 正播和 0.75× 反播验证，范围导出的 PCM 与整段导出中对应样本逐字节一致。块交接处的局部音量仍有差异，旧版 `reversedFrom` 兼容继续对照。
 - [x] Qt 可编辑变速曲线，C 工程、预览、导出和 FCPXML 共用时间映射，实测工程重开、切分和反向定位。曲线音频沿同一源时钟做波形相似重叠合成。固定 LGPL 构建用 VFR 44.1 kHz AAC 验证了正放、倒放、约 0.67× 与 2.04× 的频率和前后声段顺序。30 fps 和 30000/1001 fps 的范围 PCM 与整段对应的样本逐字节一致。独立处理块接缝仍有短时电平下降。[变速音频测试](../tests/clip_time.c)
 - [ ] 移植 `TRACKS`、`OVERWRITE LINKS`、`RANGE`、`VIEW LIMITS`、`TIMECODE`、`STICKY EDGE`、`STICKY`、`RIPPLE TRIM`、`GAPS+PASTE`、`SPEED GROUP`、`SPEED MIXED`、`SPEED MANY STICKY`、`RAMP`、`FREEZE` 和 `REVERSE`。
-- [ ] 对照 `--bench`、`--bench-files` 和 `--reverse-bench` 建立 Windows 4K30、4K60、HDR 及反向播放的延迟、掉帧、内存和峰值解码吞吐记录。常见硬件上要实测长 GOP 拖动和开始播放时的音画延迟。
+- [x] 阶段 4 已建立 Windows 长 GOP/同步 CTest，使用 H.264 GOP 60、HEVC GOP 120/250 及 B 帧，独立 RGB oracle 比较快速拖动和松手精确帧；4K60 H.264/H.265 原片/代理均零错误帧，双视频双音轨切分/修剪后每轨内容同步最大偏差 0.094/0.063 ms（≤ 半帧），实际混音与隔离轨相加最大样本误差 1。详见 [阶段 4 报告](qt-stage4-long-gop.md)。
 - [x] 已取得 Windows UCRT64 开发版的长 GOP 定位基线。带 AAC 的 4K30 H.264 素材共 192 帧，只有开头的关键帧，含 127 个 B 帧。C 预览链路 48 次随机定位均解出 960×540 帧，耗时中位数 347 毫秒、P95 734 毫秒。拖动交互、掉帧和同步需继续优化和测量。
 - [x] Qt 播放头拖动使用按源时间生成的帧内 MPEG-4 代理。实测 4K 长 GOP H.264 在连续拖动中更新画面，松手与原片精确定位的像素一致。后台任务可取消，缓存可跨打开复用，素材替换会使代理失效。生产缓存上限为 6 GB。10 位 HDR、旋转、非方形像素以及无法忠实映射时钟的素材回退到原片。[C 代理测试](../tests/scrub_proxy.c) [Qt 拖动测试](../tests/qt_scrubbing.cpp)
 - [x] SDR VFR 代理保留源素材的逐帧 PTS、时间基和终点。实测含 B 帧与 AAC 的不等间隔 VFR，以及标称帧率含细微抖动的 H.264，在原生和 24 fps 时间线上定位与原片选帧一致。固定 LGPL 发行依赖下，实际 4K VFR H.264/AAC 在 Qt 控制器上的 48 次定位 P95 为原片 417 毫秒、代理 95 毫秒。同次验证了松手精确定位、原片播放和缓存失效。
@@ -111,9 +111,9 @@
 - [x] 符合几何和效果条件的 SDR 素材代理直接按预览尺寸合成。以两路 4K60、双音轨和静态变换的同一 4 秒工程对照，单独计时从 14.855 秒降到 4.495 秒，240 帧预览文件逐字节一致。重叠区间的 18 张解码帧与完整预览完全一致。调色、标题、字幕和无法保持画幅的情况使用原序列尺寸。[预合成实现](../csrc/timeline_preview.c)
 - [x] 播放预览可以复用重叠范围内已验证的临时视频，只合成缺失的前后段。标记和入出点改动可以复用原文件，同时按当前工程重新创建播放图。音频设置、素材、效果或外部 LUT 变化会重新验证并按需重建。实测跨新旧片段接缝播放，循环范围外仍使用原预览路径。[Qt 预览验证](../tests/qt_scrubbing.cpp)
 - [x] 同一双视频双音轨 4K60 工程在 960×540 的预合成播放中，MLT 和 Qt 控制器均记录到连续的第 45 至 239 帧。Qt 记录约 59.67 帧/秒，窗口内交付从 190 帧提高到 195 帧。两处画面提示匹配时间戳，快速定位后没有旧帧。240 帧 4K60 H.264 导出与之前的文件逐字节一致，音画提示偏差约 0 和 19 毫秒。[4K60 诊断](../tests/qt_4k60.cpp)
-- [ ] 继续优化复杂 4K60 播放。同一固定依赖二进制使用两路 180 帧 GOP 的 4K60 H.264、双音轨和变速叠层。原片模式在 960×540 下实测 6.25 帧/秒和约 1236 MiB 播放时工作集，代理模式为 15.29 帧/秒和约 490 MiB。两者都呈现两处视觉提示，停止后恢复精确帧；实时 60 fps 仍待达到。[4K60 诊断](../tests/qt_4k60.cpp)
+- [ ] 4K60 实时性能仍未达标：最终 52/52 全量运行中，本机 offscreen/software 回调 H.264 原片/代理约 11.84/33.13 fps、HEVC 约 10.63/31.01 fps；原片 seek P95 957.8/978.5 ms、代理 scrub P95 229.6/108.1 ms，双轨原片 6.67/6.08 fps（未编辑/编辑后）。内容正确性已通过，优化挂起；物理呈现及 seek → play 运行时音频时钟偏差 ≤ 半帧仍未验收，不把内容映射等同实际输出同步。[阶段 4 报告](qt-stage4-long-gop.md)
 - [ ] 复核监看窗口的实际显示节奏。4K60 预合成样本中 MLT 事件的帧间隔 P95 为 33.65 毫秒，Qt 控制器为 35.08 毫秒，原生回调已存在成批交付。仍需测量窗口渲染提交、屏幕实际呈现及使用物理音频设备时的同步。
-- [x] 同一工程离线导出 3840×2160、60 fps、240 帧 H.264 和 48 kHz 双声道 AAC。回读验证了等间隔视频 PTS、重叠的两路声音，以及两处音画提示约 0 和 19 毫秒的偏差。4 秒工程编码约 52 秒。[4K60 诊断](../tests/qt_4k60.cpp)
+- [x] （历史）同一工程离线导出 3840×2160、60 fps、240 帧 H.264 和 48 kHz 双声道 AAC；本阶段导出仍留阶段 5，未重复计算为本阶段导出验收。[4K60 诊断](../tests/qt_4k60.cpp)
 
 ## 画面、字幕、音频和导出
 
@@ -163,4 +163,4 @@
 3. 接入共享 MLT/FFmpeg 媒体链路，验证探测、取帧、播放和实际导出。HEVC 尺寸限制、变速保音高和 HDR 在媒体层分别验证。
 4. 将 QML 时间线接到同一份工程状态，实测长 GOP 拖动、双轨切点和音画同步、范围导出、保存重开。
 5. 完善 C++ 应用编排、撤销重做、任务和窗口生命周期。按清单补齐效果、字幕、MCP、Magic 等上游功能。用 GitHub Actions 验证 Windows 构建、测试、发版及干净环境运行，在发行前核对 Qt 模块、插件、媒体库许可证和动态库分发。
-6. 在 macOS 上验证共享 Qt 界面、C++ 应用层和 C 核心，覆盖原有工作流、项目互读和正式分发。完成上游功能、兼容性与平台验收后切换主入口和发行流程。
+6. ~~在 macOS 上验证共享 Qt 界面、C++ 应用层和 C 核心，覆盖原有工作流、项目互读和正式分发。~~ **owner 决定移出范围（2026-12-09）**；Swift release 不变，不以 Qt 替代 Mac 应用。

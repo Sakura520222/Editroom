@@ -267,6 +267,22 @@ if(BUILD_TESTING)
     find_program(FFMPEG_PROGRAM NAMES ffmpeg)
     if(FFMPEG_PROGRAM)
         if(ER_BUILD_QT)
+            add_executable(editroom_qt_long_gop_test tests/qt_long_gop.cpp)
+            target_link_libraries(editroom_qt_long_gop_test PRIVATE editroom_qt_controller)
+            if(WIN32)
+                target_link_libraries(editroom_qt_long_gop_test PRIVATE psapi)
+            endif()
+            foreach(mode IN ITEMS sd uhd)
+                add_test(NAME editroom_qt_long_gop_${mode} COMMAND editroom_qt_long_gop_test
+                    "${FFMPEG_PROGRAM}" "${CMAKE_COMMAND}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/make-long-gop.cmake"
+                    "${CMAKE_CURRENT_BINARY_DIR}/stage4-${mode}" "${mode}")
+                set_tests_properties(editroom_qt_long_gop_${mode} PROPERTIES TIMEOUT 900 LABELS "stage4"
+                    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;SDL_AUDIODRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+                if(ER_WINDOWS_RELEASE)
+                    set_property(TEST editroom_qt_long_gop_${mode} APPEND PROPERTY ENVIRONMENT
+                        "MLT_REPOSITORY=${MLT_PREFIX}/lib/mlt" "MLT_DATA=${MLT_PREFIX}/share/mlt")
+                endif()
+            endforeach()
             add_executable(editroom_qt_edit_parity_test tests/qt_edit_parity.cpp)
             target_link_libraries(editroom_qt_edit_parity_test PRIVATE editroom_qt_controller)
             add_test(NAME editroom_qt_edit_parity_test COMMAND editroom_qt_edit_parity_test

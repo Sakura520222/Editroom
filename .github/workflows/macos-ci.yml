@@ -1,9 +1,7 @@
-name: macOS Qt build
+name: macOS Qt build (manual, out of Windows scope)
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # Owner 2026-12-09: retain historical workflow, not a Windows parity gate.
   workflow_dispatch:
 
 permissions:

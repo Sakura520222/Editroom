@@ -1,5 +1,7 @@
 # 阶段 2 工程兼容验收（2026-12-08）
 
+**范围更新（2026-12-09）**：macOS 构建、parity、书签及 runner 容量工作按 owner 决定移出范围；下文保留历史事实，不再继续 macOS 侧验证。Swift 源码仍为 Windows 行为基准，文件格式不变。
+
 ## 样本与证据边界
 
 当前未取得可确认由 Swift GUI 保存的真实用户工程，也没有本机 Swift 编译器。`tests/project_compatibility.py` 的 `.cutplay`（旧字段集合）和 `.room`（丰富字段集合）均为**构造夹具**，不冒充应用产物。两个后缀共用 `SavedDocument.version = 1`，不引入新格式。
