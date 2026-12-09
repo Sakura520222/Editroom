@@ -80,10 +80,11 @@ if(ER_BUILD_QT)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_CXX_EXTENSIONS OFF)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Concurrent Network)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS LinguistTools)
     qt_standard_project_setup(REQUIRES 6.5)
     find_package(SDL2 2.0.4 CONFIG REQUIRED)
     add_library(editroom_qt_controller STATIC
-        qt/editor.cpp qt/editor.hpp qt/core.hpp qt/history.cpp qt/history.hpp qt/clip_properties.cpp qt/edit_commands.cpp qt/subtitles.cpp
+        qt/editor.cpp qt/editor.hpp qt/core.hpp qt/core_error.cpp qt/history.cpp qt/history.hpp qt/language.cpp qt/language.hpp qt/clip_properties.cpp qt/edit_commands.cpp qt/subtitles.cpp
         qt/preview.cpp qt/preview.hpp qt/mcp.cpp qt/mcp_images.cpp qt/mcp_speech.cpp qt/mcp_captions.cpp qt/mcp.hpp qt/workspace.cpp qt/workspace.hpp
         qt/export_queue.cpp qt/export_queue.hpp qt/updates.cpp qt/updates.hpp
         qt/editor_sessions.cpp qt/editor_sessions.hpp qt/transcription.cpp qt/transcription.hpp
@@ -114,7 +115,7 @@ if(ER_BUILD_QT)
     set(editroom_qml qt/qml/Main.qml qt/qml/Timeline.qml qt/qml/TimelineClip.qml qt/qml/LevelMeter.qml
         qt/qml/ExportDialog.qml qt/qml/ExportQueueDialog.qml qt/qml/ClipProperties.qml qt/qml/UpdatesDialog.qml
         qt/qml/PropertyNumber.qml qt/qml/ColorFields.qml qt/qml/EffectsFields.qml qt/qml/CaptionsDialog.qml
-        qt/qml/SequenceDialog.qml)
+        qt/qml/SequenceDialog.qml qt/qml/SettingsDialog.qml)
     foreach(qml IN LISTS editroom_qml)
         get_filename_component(filename "${qml}" NAME)
         set_source_files_properties("${qml}" PROPERTIES QT_RESOURCE_ALIAS "${filename}")
@@ -125,6 +126,22 @@ if(ER_BUILD_QT)
         OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Editroom"
         QML_FILES ${editroom_qml}
     )
+    file(GLOB editroom_translation_sources CONFIGURE_DEPENDS "qt/*.cpp" "qt/*.hpp")
+    set(editroom_ts qt/i18n/editroom_zh_CN.ts qt/i18n/editroom_en_US.ts)
+    set_source_files_properties(${editroom_ts} PROPERTIES
+        OUTPUT_LOCATION "${CMAKE_CURRENT_BINARY_DIR}/translations")
+    qt_add_translations(editroom_qt
+        TS_FILES ${editroom_ts}
+        QM_FILES_OUTPUT_VARIABLE editroom_qm
+        SOURCES ${editroom_translation_sources} ${editroom_qml}
+        LUPDATE_OPTIONS -no-obsolete
+    )
+    qt_add_resources(editroom_qt "editroom_translations"
+        PREFIX "/i18n"
+        BASE "${CMAKE_CURRENT_BINARY_DIR}/translations"
+        FILES ${editroom_qm}
+    )
+    install(FILES ${editroom_qm} DESTINATION bin/translations)
 endif()
 
 include(CTest)
@@ -170,6 +187,16 @@ if(BUILD_TESTING)
     endif()
     if(ER_BUILD_QT)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        target_sources(editroom_qt PRIVATE tests/qt_i18n_probe.cpp)
+        target_compile_definitions(editroom_qt PRIVATE ER_UI_TESTING=1)
+        add_test(NAME editroom_translation_catalogs COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/update-translations.py" --check)
+        foreach(language zh_CN en_US)
+            add_test(NAME editroom_qt_i18n_${language} COMMAND editroom_qt --smoke-test
+                --ui-test-output "${CMAKE_CURRENT_BINARY_DIR}/i18n-evidence")
+            set_tests_properties(editroom_qt_i18n_${language} PROPERTIES TIMEOUT 45
+                ENVIRONMENT "EDITROOM_LANGUAGE=${language};QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SDL_AUDIODRIVER=dummy")
+        endforeach()
         add_executable(editroom_qt_history_test tests/qt_history.cpp)
         target_link_libraries(editroom_qt_history_test PRIVATE editroom_qt_controller)
         add_test(NAME editroom_qt_history_test COMMAND editroom_qt_history_test)

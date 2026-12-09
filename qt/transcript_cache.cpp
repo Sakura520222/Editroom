@@ -189,7 +189,7 @@ std::optional<Transcript> QtTranscriptCache::readRecognition(const QString &path
 {
     const auto transcript = parseTranscript(readObject(path));
     if (!transcript && error)
-        *error = QStringLiteral("The recognition result is unreadable or has invalid source times.");
+        *error = QObject::tr("The recognition result is unreadable or has invalid source times.");
     return transcript;
 }
 

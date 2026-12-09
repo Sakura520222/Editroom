@@ -1,4 +1,5 @@
 #include "editor_sessions.hpp"
+#include "language.hpp"
 #include "qt_mcp_client.hpp"
 
 #include <QDateTime>
@@ -446,6 +447,27 @@ bool verifyCaptions(const QString &profile, const Fixture &fixture, const QUrl &
     return true;
 }
 
+bool verifyUnsupportedLanguage(const QString &profile, const Fixture &fixture, const QUrl &cli, const QUrl &model)
+{
+    qputenv("EDITROOM_LANGUAGE", "zh_CN");
+    UiLanguage language;
+    CHECK(language.language() == u"zh_CN"_s);
+    EditorSessions sessions(profile, false);
+    sessions.restore();
+    CHECK(sessions.openFile(QUrl::fromLocalFile(fixture.room)));
+    auto &editor = *sessions.active();
+    CHECK(editor.setTranscriptionRuntime(cli, model, u"zz"_s));
+    editor.startMcp();
+    McpClient client(editor.mcpEndpoint());
+    CHECK(client.initialize());
+    const auto response = client.call(getTranscript, transcriptArgs(fixture.sourceId));
+    CHECK(hasStatus(response, fixture.sourceId, u"unsupported_language"_s));
+    CHECK(content(response).value(u"note"_s).toString() == u"语音模型不支持所选语言。"_s);
+    CHECK(client.end());
+    qunsetenv("EDITROOM_LANGUAGE");
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -469,5 +491,6 @@ int main(int argc, char **argv)
     return prepareFixture(directory, arguments.at(3), fixture) &&
             verifyCaptions(profile, fixture, cli, model, arguments.at(4)) &&
            verifyTranscript(profile, fixture, cli, model, arguments.at(4), words) &&
-           verifyCache(directory, profile, fixture, cli, model, words) ? 0 : 1;
+           verifyCache(directory, profile, fixture, cli, model, words) &&
+           verifyUnsupportedLanguage(profile, fixture, cli, model) ? 0 : 1;
 }

@@ -75,8 +75,12 @@ jobs:
       - name: Configure and build the Qt frontend
         run: |
           cmake -S . -B build/ci-qt -G Ninja -DCMAKE_BUILD_TYPE=Release -DER_BUILD_QT=ON -DER_BUILD_GTK=OFF
-          cmake --build build/ci-qt --target editroom_qt
-          cmake --build build/ci-qt
+      - name: Refresh and validate translation catalogs
+        run: |
+          cmake --build build/ci-qt --target Editroom_lupdate
+          python scripts/update-translations.py --check
+      - name: Build Qt with the validated catalogs
+        run: cmake --build build/ci-qt
       - name: Test Qt and the C17 core
         env:
           QT_QPA_PLATFORM: offscreen
@@ -97,4 +101,11 @@ jobs:
           path: |
             build/ci-qt/stage4-sd/metrics.json
             build/ci-qt/stage4-uhd/metrics.json
+          if-no-files-found: warn
+      - name: Preserve bilingual UI evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-i18n-evidence
+          path: build/ci-qt/i18n-evidence/
           if-no-files-found: warn

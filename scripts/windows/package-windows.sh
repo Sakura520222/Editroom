@@ -86,6 +86,14 @@ stage_qt() {
     test -f "$bundle/bin/platforms/qwindows.dll"
     test -f "$bundle/bin/qml/QtQuick/qmldir"
     printf '[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\n' > "$bundle/bin/qt.conf"
+    mkdir -p "$bundle/bin/translations"
+    cp "$app/translations/"editroom_{zh_CN,en_US}.qm "$bundle/bin/translations/"
+    local translations
+    translations=$(cygpath -u "$("$qtpaths" --query QT_INSTALL_TRANSLATIONS | tr -d '\r')")
+    for catalog in qtbase_zh_CN qtdeclarative_zh_CN; do
+        cp "$translations/$catalog.qm" "$bundle/bin/translations/"
+        owners+=("$translations/$catalog.qm")
+    done
 }
 
 test_runners=(editroom_smoke editroom_export_formats editroom_fade_test editroom_clip_time_test

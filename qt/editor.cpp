@@ -33,7 +33,7 @@ QString text(const char *value)
 
 QString errorMessage(const CoreError &error, const QString &fallback)
 {
-    return error ? text(error->message) : fallback;
+    return coreFailure(error.get(), fallback);
 }
 
 QString mediaKind(ErMediaKind kind)
@@ -989,7 +989,7 @@ void EditorController::mutate(const QString &message, const std::function<bool(G
     if (changed)
         commit(std::move(before), message);
     else if (error)
-        setStatus(text(error->message));
+        setStatus(coreFailure(error.get(), tr("Could not apply the edit.")));
 }
 
 void EditorController::placeSelected(const QString &trackId)

@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs as NativeDialogs
 
@@ -27,12 +27,15 @@ Dialog {
     readonly property bool audio: initial.audio === true
     readonly property var fadeCurves: [qsTr("Linear"), qsTr("Ease In"), qsTr("Ease Out"), qsTr("Smooth")]
 
+    parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
     width: 420
     height: Math.min(565, parent ? parent.height - 20 : 565)
     padding: 15
     title: qsTr("Clip Properties")
+    onPageChanged: if (scroller.contentItem) scroller.contentItem.contentY = 0
+    onOpened: scroller.contentItem.contentY = 0
 
     component Swatch: Button {
         id: swatch
@@ -297,6 +300,7 @@ Dialog {
         spacing: 8
         TabBar {
             id: tab
+            objectName: "clipPropertiesTabs"
             Layout.fillWidth: true
             visible: form.pages.length > 1
             Repeater {
@@ -307,20 +311,38 @@ Dialog {
                 }
             }
         }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: form.palette.mid
+        }
         ScrollView {
             id: scroller
+            objectName: "clipPropertiesScroll"
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth
             contentHeight: fields.implicitHeight
-            clip: true
-            GridLayout {
-                id: fields
-                width: scroller.availableWidth
-                height: implicitHeight
-                columns: 2
-                columnSpacing: 14
-                rowSpacing: 8
+            rightPadding: 16
+            topPadding: 6
+            bottomPadding: 10
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: contentHeight > availableHeight ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            ScrollBar.vertical.interactive: true
+            ScrollBar.vertical.objectName: "clipPropertiesScrollBar"
+            Flickable {
+                id: viewport
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                contentWidth: width
+                contentHeight: fields.implicitHeight
+                GridLayout {
+                    id: fields
+                    width: viewport.width
+                    height: implicitHeight
+                    columns: 2
+                    columnSpacing: 14
+                    rowSpacing: 8
                 Label { text: qsTr("Fade in (s)"); visible: tab.currentIndex === 0 }
                 PropertyNumber { id: fadeIn; Accessible.name: qsTr("Fade in seconds"); visible: tab.currentIndex === 0 }
                 Label { text: qsTr("In curve"); visible: tab.currentIndex === 0 }
@@ -461,7 +483,27 @@ Dialog {
                     Layout.fillWidth: true
                     visible: form.page === "effects"
                 }
+                }
             }
+        }
+        Rectangle {
+            objectName: "clipPropertiesScrollEdge"
+            Layout.fillWidth: true
+            implicitHeight: 1
+            visible: scrollHint.visible
+            color: form.palette.mid
+        }
+        Label {
+            id: scrollHint
+            objectName: "clipPropertiesScrollHint"
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: 11
+            color: form.palette.placeholderText
+            visible: viewport.contentHeight > viewport.height + 1
+            text: viewport.atYEnd ? qsTr("Scroll up for more options ↑")
+                : viewport.atYBeginning ? qsTr("Scroll down for more options ↓")
+                : qsTr("More options above and below ↕")
         }
         Label {
             Layout.fillWidth: true
@@ -473,6 +515,11 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        topPadding: 12
+        background: Rectangle {
+            color: form.palette.window
+            Rectangle { width: parent.width; height: 1; color: form.palette.mid }
+        }
         Button { text: qsTr("Cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         Button {
             text: qsTr("Apply")

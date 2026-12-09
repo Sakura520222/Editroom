@@ -3,6 +3,7 @@
 #include "platform_open.hpp"
 #include "preview.hpp"
 #include "updates.hpp"
+#include "language.hpp"
 
 extern "C" {
 #include "audio_waveform.h"
@@ -21,6 +22,11 @@ extern "C" {
 #include <QStandardPaths>
 #include <QTimer>
 #include <QWindow>
+
+#ifdef ER_UI_TESTING
+int verifyTranslatedUi(QQuickWindow *window, UiLanguage &language, EditorController &editor,
+                       const QString &output);
+#endif
 
 #ifdef Q_OS_MACOS
 #include <mach-o/dyld.h>
@@ -79,16 +85,23 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("Editroom"));
     QCoreApplication::setOrganizationName(QStringLiteral("Editroom"));
+    UiLanguage language;
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QCommandLineParser parser;
     parser.addHelpOption();
-    const QCommandLineOption smokeTest(QStringLiteral("smoke-test"), QStringLiteral("Verify the editor window and exit."));
+    const QCommandLineOption smokeTest(QStringLiteral("smoke-test"), QObject::tr("Verify the editor window and exit."));
     const QCommandLineOption smokePlayback(QStringLiteral("smoke-playback"),
-                                           QStringLiteral("Verify playback on the project supplied to --smoke-test."));
+                                           QObject::tr("Verify playback on the project supplied to --smoke-test."));
     parser.addOption(smokeTest);
     parser.addOption(smokePlayback);
-    parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Editroom projects or media to open."),
+#ifdef ER_UI_TESTING
+    const QCommandLineOption uiTest(QStringLiteral("ui-test-output"),
+                                    QStringLiteral("Write UI validation evidence (requires --smoke-test)."),
+                                    QStringLiteral("directory"));
+    parser.addOption(uiTest);
+#endif
+    parser.addPositionalArgument(QStringLiteral("files"), QObject::tr("Editroom projects or media to open."),
                                  QStringLiteral("[files...]"));
     parser.process(app);
 
@@ -97,6 +110,10 @@ int main(int argc, char **argv)
         files.append(QFileInfo(path).absoluteFilePath());
     const bool smoke = parser.isSet(smokeTest);
     const bool testPlayback = parser.isSet(smokePlayback);
+#ifdef ER_UI_TESTING
+    if (parser.isSet(uiTest) && !smoke)
+        return EXIT_FAILURE;
+#endif
     if (testPlayback && (!smoke || files.isEmpty()))
         return EXIT_FAILURE;
     const QString config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
@@ -124,15 +141,23 @@ int main(int argc, char **argv)
     QtUpdates updater(config.isEmpty() || smoke ? QString{} :
                        QDir(config).filePath(QStringLiteral("updates.ini")));
     QQmlApplicationEngine engine;
+    engine.setUiLanguage(language.language().replace(u'_', u'-'));
     engine.rootContext()->setContextProperty(QStringLiteral("editorSessions"), &sessions);
     engine.rootContext()->setContextProperty(QStringLiteral("editor"), sessions.active());
     engine.rootContext()->setContextProperty(QStringLiteral("updates"), &updater);
     engine.rootContext()->setContextProperty(QStringLiteral("platformOpen"), &fileRequests);
+    engine.rootContext()->setContextProperty(QStringLiteral("uiLanguage"), &language);
     engine.addImageProvider(QStringLiteral("preview"), new PreviewProvider(sessions.previews()));
     engine.loadFromModule(QStringLiteral("Editroom"), QStringLiteral("Main"));
     auto *window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QWindow *>(engine.rootObjects().first());
     if (!window)
         return EXIT_FAILURE;
+
+#ifdef ER_UI_TESTING
+    if (parser.isSet(uiTest))
+        return verifyTranslatedUi(qobject_cast<QQuickWindow *>(window), language, *sessions.active(),
+                                  parser.value(uiTest));
+#endif
 
     const bool inputsOpened = openExternalFiles(sessions, files, true);
     auto *editor = sessions.active();

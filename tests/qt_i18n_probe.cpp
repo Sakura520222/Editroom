@@ -1,0 +1,187 @@
+#include "editor.hpp"
+#include "language.hpp"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QVariant>
+#include <algorithm>
+#include <cmath>
+
+namespace {
+void settle()
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 150) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 15);
+        QThread::msleep(2);
+    }
+}
+
+QJsonArray inspect(QQuickItem *root)
+{
+    QJsonArray failures;
+    const auto visit = [&](const auto &self, QQuickItem *item) -> void {
+        if (!item->isVisible() || item->opacity() <= 0 || item->width() <= 0 || item->height() <= 0)
+            return;
+        const auto text = item->property("text").toString();
+        if (!text.isEmpty() && item->property("contentWidth").isValid() &&
+            item->property("elide").toInt() == 3 && // Qt Text.ElideNone
+            item->property("wrapMode").toInt() == 0 &&
+            item->property("contentWidth").toDouble() > item->width() + 2) {
+            failures.append(QJsonObject{{QStringLiteral("text"), text},
+                {QStringLiteral("width"), item->width()},
+                {QStringLiteral("contentWidth"), item->property("contentWidth").toDouble()}});
+        }
+        for (auto *child : item->childItems())
+            self(self, child);
+    };
+    visit(visit, root);
+    return failures;
+}
+}
+
+int verifyTranslatedUi(QQuickWindow *window, UiLanguage &language, EditorController &editor,
+                       const QString &output)
+{
+    if (!window || output.isEmpty() || !QDir().mkpath(output))
+        return EXIT_FAILURE;
+    QJsonArray cases;
+    bool ok = true;
+    const bool chinese = language.language() == QStringLiteral("zh_CN");
+    ok &= editor.status() == (chinese ? QStringLiteral("就绪") : QStringLiteral("Ready"));
+    const QString summary = chinese ? QStringLiteral("无法执行操作。") : QStringLiteral("Operation failed.");
+    const CoreError diagnostic(g_error_new_literal(G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "UNTRANSLATED_DIAGNOSTIC"));
+    const auto failure = coreFailure(diagnostic.get(), summary);
+    ok &= failure == summary + QLatin1Char(' ') + (chinese
+        ? QStringLiteral("找不到文件或资源。") : QStringLiteral("The file or resource could not be found."));
+    ok &= externalFailure(QStringLiteral("UNTRANSLATED_DIAGNOSTIC"), summary) == summary;
+    // Test persistence without changing the user's real settings.
+    QTemporaryDir settings;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    const auto original = language.language();
+    language.setLanguage(QStringLiteral("invalid"));
+    ok &= language.language() == original;
+    language.setLanguage(chinese ? QStringLiteral("en_US") : QStringLiteral("zh_CN"));
+    ok &= language.restartRequired();
+    ok &= QSettings().value(QStringLiteral("interface/language")).toString() == language.language();
+    language.setLanguage(original);
+    ok &= !language.restartRequired();
+    const QByteArray override = qgetenv("EDITROOM_LANGUAGE");
+    qunsetenv("EDITROOM_LANGUAGE");
+    {
+        UiLanguage restarted;
+        ok &= restarted.language() == original && !restarted.restartRequired();
+    }
+    qputenv("EDITROOM_LANGUAGE", override);
+
+    const auto capture = [&](const QString &name) {
+        settle();
+        const auto failures = inspect(window->contentItem());
+        const QString file = QDir(output).filePath(language.language() + QStringLiteral("-%1-%2x%3.png")
+            .arg(name).arg(window->width()).arg(window->height()));
+        const bool saved = window->grabWindow().save(file);
+        cases.append(QJsonObject{{QStringLiteral("case"), name}, {QStringLiteral("screenshot"), file},
+            {QStringLiteral("width"), window->width()}, {QStringLiteral("height"), window->height()},
+            {QStringLiteral("unwrappedOverflow"), failures}});
+        ok &= saved && failures.isEmpty();
+    };
+    for (const QSize size : {QSize{1280, 800}, QSize{860, 560}}) {
+        window->resize(size);
+        capture(QStringLiteral("main"));
+        for (const QString &name : {QStringLiteral("settingsDialog"), QStringLiteral("exportDialog"),
+             QStringLiteral("exportQueueDialog"), QStringLiteral("captionsDialog"),
+             QStringLiteral("sequenceDialog"), QStringLiteral("updatesDialog")}) {
+            auto *dialog = window->findChild<QObject *>(name);
+            if (!dialog || !QMetaObject::invokeMethod(dialog, "open")) {
+                ok = false;
+                continue;
+            }
+            if (name == QStringLiteral("settingsDialog"))
+                ok &= dialog->property("title").toString() ==
+                    (chinese ? QStringLiteral("设置") : QStringLiteral("Settings"));
+            capture(name);
+            ok &= QMetaObject::invokeMethod(dialog, "close");
+        }
+        auto *properties = window->findChild<QObject *>(QStringLiteral("clipPropertiesDialog"));
+        auto *tabs = window->findChild<QObject *>(QStringLiteral("clipPropertiesTabs"));
+        auto *scroll = window->findChild<QObject *>(QStringLiteral("clipPropertiesScroll"));
+        auto *scrollBar = window->findChild<QQuickItem *>(QStringLiteral("clipPropertiesScrollBar"));
+        auto *hint = window->findChild<QQuickItem *>(QStringLiteral("clipPropertiesScrollHint"));
+        auto *edge = window->findChild<QQuickItem *>(QStringLiteral("clipPropertiesScrollEdge"));
+        if (!properties || !tabs || !scroll || !scrollBar || !hint || !edge) {
+            ok = false;
+            continue;
+        }
+        for (bool title : {false, true}) {
+            editor.addGeneratedClip(title);
+            const auto id = editor.selectedClipId();
+            if (!title) {
+                ok &= editor.applyClipProperties(id, {{QStringLiteral("effects"), QVariantMap{
+                    {QStringLiteral("mask"), QVariantMap{{QStringLiteral("enabled"), true}}},
+                    {QStringLiteral("chroma"), QVariantMap{{QStringLiteral("enabled"), true}}},
+                    {QStringLiteral("shadow"), QVariantMap{{QStringLiteral("enabled"), true}}}}}});
+            } else {
+                ok &= editor.applyClipProperties(id, {{QStringLiteral("style"), QVariantMap{
+                    {QStringLiteral("outline"), true}, {QStringLiteral("shadow"), true}}}});
+            }
+            ok &= QMetaObject::invokeMethod(properties, "openFor", Q_ARG(QVariant, QVariant(id)));
+            settle();
+            ok &= properties->property("visible").toBool();
+            ok &= std::abs(properties->property("height").toDouble() - std::min(565, window->height() - 20)) < 1;
+            for (int page = 0; page < tabs->property("count").toInt(); ++page) {
+                tabs->setProperty("currentIndex", page);
+                settle();
+                auto *flickable = qobject_cast<QQuickItem *>(scroll->property("contentItem").value<QObject *>());
+                if (!flickable) {
+                    ok = false;
+                    continue;
+                }
+                // Switching pages must not keep the previous page's bottom offset.
+                ok &= std::abs(flickable->property("contentY").toDouble()) < 1;
+                ok &= flickable->clip() && flickable->height() > 40;
+                const auto name = QStringLiteral("clip-%1-%2").arg(title ? QStringLiteral("title") : QStringLiteral("solid"),
+                    properties->property("page").toString());
+                capture(name);
+                const double bottom = flickable->property("contentHeight").toDouble() - flickable->property("height").toDouble();
+                if (bottom > 1) {
+                    ok &= scrollBar->isVisible() && scrollBar->property("interactive").toBool();
+                    ok &= hint->isVisible() && edge->isVisible();
+                    ok &= hint->property("text").toString().endsWith(QChar(0x2193));
+                    const auto viewportBottom = flickable->mapToScene(QPointF(0, flickable->height())).y();
+                    ok &= hint->mapToScene(QPointF{}).y() >= viewportBottom;
+                    const auto viewportRight = flickable->mapToScene(QPointF(flickable->width(), 0)).x();
+                    ok &= scrollBar->mapToScene(QPointF{}).x() >= viewportRight;
+                    flickable->setProperty("contentY", bottom);
+                    capture(name + QStringLiteral("-bottom"));
+                    ok &= std::abs(flickable->property("contentY").toDouble() - bottom) < 1;
+                    ok &= hint->property("text").toString().endsWith(QChar(0x2191));
+                }
+            }
+            ok &= QMetaObject::invokeMethod(properties, "close");
+            editor.newProject();
+        }
+        ok &= !editor.openProject(QUrl::fromLocalFile(settings.filePath(QStringLiteral("missing.room"))));
+        ok &= editor.status().startsWith(chinese ? QStringLiteral("无法打开") : QStringLiteral("Could not open"));
+        capture(QStringLiteral("file-error"));
+        editor.newProject();
+    }
+    QFile result(QDir(output).filePath(language.language() + QStringLiteral(".json")));
+    if (!result.open(QIODevice::WriteOnly))
+        return EXIT_FAILURE;
+    result.write(QJsonDocument(QJsonObject{{QStringLiteral("language"), language.language()},
+        {QStringLiteral("passed"), ok}, {QStringLiteral("cases"), cases}}).toJson());
+    return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+}

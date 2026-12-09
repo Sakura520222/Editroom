@@ -23,6 +23,7 @@ public:
     bool busy() const;
     int progress() const; // -1 when the active stage does not report progress.
     QString status() const;
+    bool unsupportedLanguage() const;
 
     bool start(const QString &sourcePath, const QString &whisperExecutable,
                const QString &modelPath, const QString &language, QString *error = nullptr);
@@ -61,6 +62,7 @@ private:
     int m_progress = 0;
     double m_sourceOffset = 0;
     bool m_cancelled = false;
+    bool m_unsupportedLanguage = false;
 };
 
 #endif

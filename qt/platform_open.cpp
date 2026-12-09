@@ -114,7 +114,7 @@ PlatformOpen::Result PlatformOpen::start(const QString &workspace, const QString
         if (m_lock->tryLock(0)) {
             QLocalServer::removeServer(name);
             if (!m_server.listen(name))
-                return fail(tr("Could not start Editroom file forwarding: %1").arg(m_server.errorString()));
+                return fail(externalFailure(m_server.errorString(), tr("Could not start Editroom file forwarding.")));
             return Result::Primary;
         }
         if (m_lock->error() != QLockFile::LockFailedError)

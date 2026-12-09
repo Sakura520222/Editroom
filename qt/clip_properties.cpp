@@ -416,7 +416,7 @@ bool EditorController::applyClipProperties(const QString &clipId, const QVariant
     }
     const CoreError error(failure);
     if (error) {
-        setStatus(QString::fromUtf8(error->message));
+        setStatus(coreFailure(error.get(), tr("Could not apply clip properties.")));
         return false;
     }
     if (changed) {

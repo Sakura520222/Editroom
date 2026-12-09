@@ -1,0 +1,685 @@
+# 英文源文案<TAB>简体中文；同源同义文案共用，Qt context 保留在生成的 TS 中。
+Scroll up for more options ↑	向上滚动查看更多选项 ↑
+Scroll down for more options ↓	向下滚动查看更多选项 ↓
+More options above and below ↕	上下还有更多选项 ↕
+Captions	字幕
+Import Source Captions	导入源字幕
+Timed captions (*.srt *.json)	带时间码的字幕 (*.srt *.json)
+SubRip subtitles (*.srt)	SubRip 字幕 (*.srt)
+Timed-word transcript (*.json)	逐词时间码转写 (*.json)
+Choose whisper-cli	选择 whisper-cli
+Application (*.exe)	应用程序 (*.exe)
+All files (*)	所有文件 (*)
+Choose the Whisper Model	选择 Whisper 模型
+GGML models (*.bin)	GGML 模型 (*.bin)
+Local Transcription	本地语音转写
+Choose a local whisper.cpp executable and GGML model. Audio stays on this device.	选择本地 whisper.cpp 可执行文件和 GGML 模型。音频不会离开此设备。
+Whisper executable	Whisper 可执行文件
+Browse…	浏览…
+Whisper model	Whisper 模型
+Language	语言
+auto, en, zh…	auto、en、zh…
+Speech language code	语音语言代码
+Transcribe	转写
+Cancel	取消
+Timed Text	时间码文本
+Appearance	外观
+Source: %1. Timecodes are relative to the source file.	来源：%1。时间码相对于源文件。
+Select an unlocked audio clip or a video clip with linked audio.	请选择未锁定的音频片段，或带关联音频的视频片段。
+Import SRT or Timed Words…	导入 SRT 或逐词时间码…
+Transcribe Locally…	本地转写…
+Show on Clip	在片段上显示
+Transcription progress	转写进度
+Cancel Transcription	取消转写
+Omitted	已省略
+No imported timings for this source.	尚未为此来源导入时间码。
+Caption text	字幕文本
+Save Text	保存文本
+Text Size	文字大小
+Vertical Position (%)	垂直位置 (%)
+Vertical Position	垂直位置
+Hide Captions	隐藏字幕
+Highlight Timed Words	高亮当前词
+Outline	描边
+Text Color	文字颜色
+Highlight Color	高亮颜色
+Outline Color	描边颜色
+Apply Appearance	应用外观
+Remove Caption Track	移除字幕轨道
+Close	关闭
+Timing	时间
+Style	样式
+Transform	变换
+Color	颜色
+Effects	效果
+Linear	线性
+Ease In	缓入
+Ease Out	缓出
+Smooth	平滑
+Clip Properties	片段属性
+Static	静态
+Ease In and Out	缓入缓出
+Other value (%)	另一端数值 (%)
+%1 other value	%1 另一端数值
+Ease in start (s)	缓入起点 (秒)
+%1 ease in start	%1 缓入起点
+Ease in end (s)	缓入终点 (秒)
+%1 ease in end	%1 缓入终点
+Ease out start (s)	缓出起点 (秒)
+%1 ease out start	%1 缓出起点
+Ease out end (s)	缓出终点 (秒)
+%1 ease out end	%1 缓出终点
+Fade in (s)	淡入 (秒)
+Fade in seconds	淡入时长（秒）
+In curve	淡入曲线
+Fade out (s)	淡出 (秒)
+Fade out seconds	淡出时长（秒）
+Out curve	淡出曲线
+Gain (dB)	增益 (dB)
+Clip gain	片段增益
+Incoming transition	入场转场
+None	无
+Dissolve	叠化
+Dip to Black	黑场过渡
+Wipe	擦除
+Transition (s)	转场 (秒)
+Transition duration	转场时长
+Speed (%)	速度 (%)
+Speed	速度
+Speed curve	速度曲线
+Start speed (%)	起始速度 (%)
+Start speed	起始速度
+End speed (%)	结束速度 (%)
+End speed	结束速度
+Ease in from (%)	缓入起始 (%)
+Ease in from	缓入起始
+Ease in to (%)	缓入结束 (%)
+Ease in to	缓入结束
+Ease out from (%)	缓出起始 (%)
+Ease out from	缓出起始
+Ease out to (%)	缓出结束 (%)
+Ease out to	缓出结束
+Title	标题
+Font family	字体
+Bold	粗体
+Size	大小
+Title size	标题大小
+Clip color	片段颜色
+Position X (%)	水平位置 (%)
+Title horizontal position	标题水平位置
+Position Y (%)	垂直位置 (%)
+Title vertical position	标题垂直位置
+Outline color	描边颜色
+Outline width	描边宽度
+Shadow	阴影
+Shadow color	阴影颜色
+Shadow opacity (%)	阴影不透明度 (%)
+Shadow opacity	阴影不透明度
+Shadow blur	阴影模糊
+Shadow distance	阴影距离
+Scale (%)	缩放 (%)
+Scale	缩放
+Horizontal (%)	水平 (%)
+Horizontal offset	水平偏移
+Vertical (%)	垂直 (%)
+Vertical offset	垂直偏移
+Zoom Motion	缩放动画
+Horizontal Motion	水平动画
+Vertical Motion	垂直动画
+Reset Transform	重置变换
+Apply	应用
+%1 tint	%1 色调
+%1 brightness	%1 亮度
+Center	居中
+Center %1 wheel	将%1色轮归中
+Load a .cube LUT	加载 .cube LUT
+3D lookup table (*.cube)	3D 查找表 (*.cube)
+Bypass Color	旁通调色
+Reset Color	重置调色
+Look	预设风格
+Load LUT…	加载 LUT…
+Strength (%)	强度 (%)
+Look strength	风格强度
+Exposure (stops)	曝光 (档)
+Exposure	曝光
+Contrast	对比度
+Saturation	饱和度
+Temperature	色温
+Tint	色调
+Shadows	暗部
+Midtones	中间调
+Highlights	高光
+Ready	就绪
+The source or transcription runtime changed during recognition.	识别期间源文件或转写运行环境发生变化。
+The original clip changed before recognition finished.	识别完成前原片段发生变化。
+No speech was recognized in the source.	未在源文件中识别到语音。
+The rendered preview is no longer current.	渲染预览已过期。
+Project autosaved	工程已自动保存
+Untitled	未命名
+Solid color	纯色
+The sequence settings are invalid.	序列设置无效。
+Sequence settings updated	序列设置已更新
+New project	新建工程
+Could not open %1.	无法打开 %1。
+Project opened	工程已打开
+Save the project as a .room or .cutplay file.	请将工程保存为 .room 或 .cutplay 文件。
+Could not save %1.	无法保存 %1。
+Project saved	工程已保存
+Importing media…	正在导入素材…
+Could not link the media folder.	无法关联素材文件夹。
+Could not add a media file.	无法添加素材文件。
+Imported %n media file(s)	已导入 %n 个素材文件
+%1 — Old history released to stay within the memory budget.	%1 — 已释放较早的历史记录，以控制内存占用。
+Added to timeline	已添加到时间线
+Clip split	片段已分割
+Clip removed	片段已移除
+Edit undone	已撤销编辑
+Edit redone	已重做编辑
+The clip needs an unlocked track of the same type.	片段需要一条类型相同且未锁定的轨道。
+Clip moved	片段已移动
+Clip trimmed	片段已修剪
+Marker added	已添加标记
+In point set	已设置入点
+Out point set	已设置出点
+In/out points cleared	已清除入点和出点
+Track added	已添加轨道
+Playback direction changed	播放方向已更改
+Freeze frame inserted	已插入定格帧
+Invalid export dimensions.	导出尺寸无效。
+Queued export of %1	已将 %1 加入导出队列
+Export this format to a .%1 file.	此格式请导出为 .%1 文件。
+Choose a file other than the open project.	请选择当前工程文件以外的文件。
+Set a valid in/out range before exporting.	导出前请设置有效的入点和出点范围。
+The export has no clips.	导出范围内没有片段。
+There's no sound in the export range.	导出范围内没有声音。
+External agents enabled	已启用外部智能体
+External agents disabled	已禁用外部智能体
+Copied MCP endpoint	已复制 MCP 地址
+Select an unlocked clip.	请选择未锁定的片段。
+Clip properties updated	片段属性已更新
+Title added	已添加标题
+Solid added	已添加纯色
+Clip cut	已剪切片段
+Clip copied	已复制片段
+Clips pasted	已粘贴片段
+Clip ripple deleted	已波纹删除片段
+No unlocked clip crosses the playhead.	播放头处没有未锁定的片段。
+Ripple trimmed to start	已波纹修剪起点
+Ripple trimmed to end	已波纹修剪终点
+No closable gap at the playhead on this track.	此轨道的播放头处没有可闭合的空隙。
+Gap closed	空隙已闭合
+Gaps closed	空隙已全部闭合
+Audio detached	音频已分离
+Track settings updated	轨道设置已更新
+Track gain updated	轨道增益已更新
+Track ducking updated	轨道闪避已更新
+Track moved	轨道已移动
+Track removed	轨道已移除
+Captions imported	字幕已导入
+Clip captions enabled	已启用片段字幕
+Clip captions disabled	已禁用片段字幕
+Caption corrected	字幕已修正
+Caption style changed	字幕样式已更改
+Caption track removed	字幕轨道已移除
+Select a local whisper executable and a model.	请选择本地 Whisper 可执行文件和模型。
+Choose a working whisper.cpp executable, a model and a language code.	请选择可用的 whisper.cpp 可执行文件、模型和语言代码。
+Select a sound clip, a local whisper executable and a model.	请选择音频片段、本地 Whisper 可执行文件和模型。
+Could not prepare the cached transcript for captions.	无法为字幕准备缓存的转写文本。
+No captions	无字幕
+Checking media on disk…	正在检查磁盘上的素材…
+Checking replacement media…	正在检查替换素材…
+The original project is no longer open.	原工程已关闭。
+The media changed in the project while the replacement was being checked.	检查替换素材期间，工程中的素材发生变化。
+Could not relink media.	无法重新关联素材。
+Media reloaded	素材已重新加载
+Media relinked	素材已重新关联
+Media path is unchanged	素材路径未变化
+Media updated from disk	已从磁盘更新素材
+Media removed from project	已从工程移除素材
+Preparing playback preview…	正在准备播放预览…
+Playback preview cancelled	已取消播放预览
+Playback preview ready	播放预览已就绪
+Could not open audio scrubbing: %1	无法开启音频擦听：%1
+This project is already open in another tab.	此工程已在另一标签页中打开。
+Could not save a recovery copy.	无法保存恢复副本。
+Could not remember the current tabs.	无法保存当前标签页状态。
+Mask	遮罩
+Center X (%)	中心 X (%)
+Center Y (%)	中心 Y (%)
+Width (%)	宽度 (%)
+Height (%)	高度 (%)
+Rotation (°)	旋转 (°)
+Feather	羽化
+Corners (%)	圆角 (%)
+Mask shadow (%)	遮罩阴影 (%)
+Keep outside	保留外部
+Chroma Key	色度键
+Screen	背景色
+Green	绿色
+Blue	蓝色
+Amount (%)	强度 (%)
+Feather (%)	羽化 (%)
+Drop Shadow	投影
+Choose shadow color	选择阴影颜色
+Opacity (%)	不透明度 (%)
+Blur	模糊
+Distance	距离
+Shadow Color	阴影颜色
+HLG HEVC Main10	HLG HEVC Main10
+H.264 MP4	H.264 MP4
+HEVC MP4	HEVC MP4
+WAV Audio	WAV 音频
+Final Cut Pro XML	Final Cut Pro XML
+Export	导出
+Format	格式
+Quality	质量
+High Quality	高质量
+Web	网络
+Shape	画幅
+Sequence Shape	序列画幅
+Vertical 9:16	竖屏 9:16
+Square 1:1	方形 1:1
+Portrait 4:5	竖屏 4:5
+Resolution	分辨率
+Source	源尺寸
+Loudness	响度
+As mixed	按混音输出
+−14 LUFS · web, YouTube	−14 LUFS · 网络、YouTube
+−16 LUFS · podcasts	−16 LUFS · 播客
+−23 LUFS · broadcast	−23 LUFS · 广播
+Main10 support is checked when export starts.	开始导出时将检查 Main10 支持情况。
+This build has no HEVC Main10 encoder.	此构建不含 HEVC Main10 编码器。
+%1 × %2 pixels	%1 × %2 像素
+Include audio	包含音频
+In/Out only	仅入点至出点
+Crop center	裁切中心
+Horizontal crop center	水平裁切中心
+Vertical crop center	垂直裁切中心
+Choose Location…	选择位置…
+Export to File	导出到文件
+WAV audio (*.wav)	WAV 音频 (*.wav)
+Final Cut Pro XML (*.fcpxml)	Final Cut Pro XML (*.fcpxml)
+MP4 video (*.mp4)	MP4 视频 (*.mp4)
+Export Queue	导出队列
+Waiting	等待中
+Exporting	正在导出
+Cancelling	正在取消
+Complete	已完成
+Failed	失败
+Cancelled	已取消
+No exports queued.	导出队列为空。
+Clear Finished	清除已结束任务
+%1 (clipping)	%1（削波）
+Audio	音频
+Image	图像
+Solid	纯色
+Video	视频
+New Project	新建工程
+Open Project…	打开工程…
+Close Tab	关闭标签页
+Save	保存
+Save As…	另存为…
+Import Media…	导入素材…
+Export…	导出…
+Undo	撤销
+Redo	重做
+Split	分割
+Delete	删除
+Add Marker	添加标记
+Clip Properties…	片段属性…
+Cut	剪切
+Copy	复制
+Paste	粘贴
+Ripple Delete	波纹删除
+Ripple Trim Start	波纹修剪起点
+Ripple Trim End	波纹修剪终点
+Skimming	掠览
+Audio Scrubbing	音频擦听
+&File	文件(&F)
+Open Recent	最近打开
+Clear Recent Projects	清空最近工程
+Autosave Projects	自动保存工程
+Import Folder…	导入文件夹…
+Export Queue…	导出队列…
+&Edit	编辑(&E)
+Close Gap at Playhead	闭合播放头处空隙
+Close All Gaps	闭合所有空隙
+Reveal in Media	在素材库中显示
+Detach Audio	分离音频
+Restore Forward Playback	恢复正向播放
+Reverse Clip	倒放片段
+Insert Freeze Frame	插入定格帧
+&Timeline	时间线(&T)
+Sequence Settings…	序列设置…
+Add Video Track	添加视频轨道
+Add Audio Track	添加音频轨道
+Add Title	添加标题
+Add Solid Color	添加纯色
+Set In Point	设置入点
+Set Out Point	设置出点
+Clear In and Out	清除入点和出点
+Loop Playback	循环播放
+&View	视图(&V)
+Zoom In	放大
+Zoom Out	缩小
+Fit Timeline	适合时间线
+Playback Proxies	使用代理播放
+Cancel Preview Render	取消预览渲染
+Render Playback Preview	渲染播放预览
+&Tools	工具(&O)
+Settings…	设置…
+Captions…	字幕…
+Updates…	更新…
+Enable External Agents	启用外部智能体
+Copy MCP Address	复制 MCP 地址
+Import	导入
+Exports (%1)	导出 (%1)
+Exports	导出队列
+%1 fps	%1 fps
+Close %1	关闭 %1
+New Tab	新建标签页
+Parent media folder	上级素材文件夹
+Media	素材
+1 item	1 项
+%1 items	%1 项
+Media actions	素材操作
+Search media	搜索素材
+Offline	离线
+Folder	文件夹
+Reading media…	正在读取素材…
+No matching media	没有匹配的素材
+Import a video, image, or audio file to start.	导入视频、图像或音频文件以开始剪辑。
+Place at Playhead	放置到播放头
+Return to Timeline	返回时间线
+Loading source…	正在加载源文件…
+Timeline preview	时间线预览
+Source position	源文件位置
+Prev Frame	上一帧
+Pause	暂停
+Play	播放
+Next Frame	下一帧
+Rendered Preview	渲染预览
+Proxy	代理
+Rendered playback preview	已渲染的播放预览
+Proxy playback	代理播放
+Output level, left	左声道输出电平
+Output level, right	右声道输出电平
+Sequence	序列
+Select a clip to inspect its timing.	选择片段以查看时间信息。
+Frame rate	帧率
+Length	时长
+Start	起点
+End	终点
+Zoom timeline out	缩小时间线
+Fit	适合
+Zoom timeline in	放大时间线
+Open Project	打开工程
+Editroom projects (*.room *.cutplay)	Editroom 工程 (*.room *.cutplay)
+Save Project	保存工程
+Editroom project (*.room)	Editroom 工程 (*.room)
+Import Media	导入素材
+Import Folder	导入文件夹
+Refresh Linked Folders	刷新关联文件夹
+Preview Source	预览源文件
+Reload from Disk	从磁盘重新加载
+Relink Media…	重新关联素材…
+Relink Folder…	重新关联文件夹…
+Show in File Manager	在文件管理器中显示
+Remove from Project…	从工程移除…
+Choose Replacement Media	选择替换素材
+Choose Replacement Folder	选择替换文件夹
+Remove Media from Project?	从工程移除素材？
+%n timeline clip(s) will also be removed.	同时将移除 %n 个时间线片段。
+Save changes?	保存更改？
+Save changes to %1 before continuing.	继续前保存对 %1 的更改。
+Discard	放弃更改
+Cancel outstanding exports?	取消未完成的导出？
+Closing Editroom cancels the active export and the jobs still waiting.	关闭 Editroom 将取消正在进行和等待中的导出。
+Keep Editing	继续编辑
+Cancel Exports and Close	取消导出并关闭
+Close Editroom?	关闭 Editroom？
+Edits in all tabs will be kept for reopening. Unfinished exports will be cancelled.	将保留所有标签页中的编辑，供下次打开。未完成的导出将取消。
+Edits in all tabs will be kept for reopening.	将保留所有标签页中的编辑，供下次打开。
+Keep Changes and Quit	保留更改并退出
+Could not open the Editroom workspace directory.	无法打开 Editroom 工作区目录。
+Too many files were supplied in one request.	一次请求中的文件过多。
+Could not start Editroom file forwarding: %1	无法启动 Editroom 文件转发：%1
+Could not lock the Editroom workspace.	无法锁定 Editroom 工作区。
+The running Editroom could not receive the files.	正在运行的 Editroom 无法接收文件。
+Could not send the open request to Editroom.	无法向 Editroom 发送打开请求。
+The running Editroom did not acknowledge the open request.	正在运行的 Editroom 未确认打开请求。
+Editroom rejected the open request.	Editroom 拒绝了打开请求。
+Could not start playback.	无法开始播放。
+Could not open the preview.	无法打开预览。
+Could not decode the preview frame.	无法解码预览帧。
+Could not read %1.	无法读取 %1。
+Could not scan %1.	无法扫描 %1。
+Editroom MCP is already listening on a different port.	Editroom MCP 已在另一端口监听。
+Could not start the Editroom MCP listener.	无法启动 Editroom MCP 监听服务。
+The timeline is unavailable.	时间线不可用。
+Choose a finite playhead time.	请指定有限的播放头时间。
+Wait for the current import to finish.	请等待当前导入完成。
+Nothing to undo.	没有可撤销的操作。
+Nothing to redo.	没有可重做的操作。
+Done. %1 clips on the timeline.	完成。时间线上有 %1 个片段。
+This project has never been saved; ask the person to save it (File > Save).	此工程尚未保存；请先通过“文件 > 保存”保存工程。
+Saved.	已保存。
+Unknown timeline command.	未知的时间线命令。
+Playhead at %1s, %2.	播放头位于 %1 秒，%2。
+playing	播放中
+paused	已暂停
+The import project is unavailable.	导入目标工程不可用。
+The download project is unavailable.	下载目标工程不可用。
+That file is over 200 MB, too big for a music track.	此文件超过 200 MB，不适合作为音乐轨道下载。
+Couldn't download it: %1.	无法下载：%1。
+The site answered %1; that link didn't give a file.	网站返回 %1；该链接未提供文件。
+That link is a web page, not an audio file. Find the direct link to the file (it usually ends in .mp3 or .wav).	该链接是网页，不是音频文件。请提供文件直链（通常以 .mp3 或 .wav 结尾）。
+The download was empty.	下载内容为空。
+Could not open the download folder.	无法打开下载文件夹。
+Could not save the download.	无法保存下载内容。
+That file isn't audio Editroom can play. Find the direct link to an .mp3 or .wav.	Editroom 无法将此文件作为音频播放。请提供 .mp3 或 .wav 文件的直链。
+Downloaded it, but couldn't add it to the library.	下载已完成，但无法添加到素材库。
+The export project is unavailable.	导出工程不可用。
+Could not open an export folder.	无法打开导出文件夹。
+This export is no longer waiting or running.	此导出已不在等待或运行状态。
+Could not render the picture.	无法渲染图像。
+Could not decode the source.	无法解码源文件。
+The project changed before captions were ready. Please try again.	字幕准备完成前工程发生变化。请重试。
+Captions need speech recognition, which failed for %1.	字幕需要语音识别，但 %1 的识别失败。
+Could not stage the recognized speech.	无法暂存语音识别结果。
+No caption at %1s.	%1 秒处没有字幕。
+Could not prepare a local path for the Whisper model.	无法准备 Whisper 模型的本地路径。
+Could not copy the Whisper model into the temporary directory.	无法将 Whisper 模型复制到临时目录。
+Could not finish preparing the Whisper model.	无法完成 Whisper 模型准备。
+Whisper did not produce a recognition result.	Whisper 未生成识别结果。
+The recognition result exceeds 16 MB.	识别结果超过 16 MB。
+Whisper returned invalid JSON: %1	Whisper 返回了无效的 JSON：%1
+Whisper did not return timestamped text.	Whisper 未返回带时间码的文本。
+Whisper returned speech without a usable time interval.	Whisper 返回的语音没有可用的时间区间。
+Could not write the recognized words: %1	无法写入识别文本：%1
+Could not prepare the source audio.	无法准备源音频。
+The replacement has a different media type or changed while it was being checked.	替换素材的类型不同，或在检查期间发生变化。
+The replacement folder is unavailable.	替换文件夹不可用。
+This sequence cannot be rendered for preview.	此序列无法渲染预览。
+The playback preview range is invalid.	播放预览范围无效。
+Could not create the temporary playback preview directory.	无法创建播放预览临时目录。
+Could not render the playback preview.	无法渲染播放预览。
+Could not open the rendered preview.	无法打开已渲染的预览。
+The source media changed while the playback preview was rendering.	播放预览渲染期间源素材发生变化。
+The audio device is still in use.	音频设备仍在使用中。
+Invalid portable update archive or checksum.	便携版更新包或校验值无效。
+Could not snapshot the expected update archive.	无法为预期更新包创建快照。
+Could not copy the update archive.	无法复制更新包。
+The update archive did not match its expected SHA-256.	更新包与预期 SHA-256 不符。
+The update has an invalid or oversized ZIP directory.	更新包的 ZIP 目录无效或过大。
+Could not open the update ZIP.	无法打开更新 ZIP 包。
+Could not read the update ZIP directory.	无法读取更新 ZIP 目录。
+An update ZIP member has an unsupported type or size.	更新 ZIP 中有不支持的文件类型或大小。
+An update ZIP member has an invalid name.	更新 ZIP 中有无效的文件名。
+The update ZIP contains an unsafe or duplicate path.	更新 ZIP 中含有不安全或重复的路径。
+Could not create a safe update folder.	无法创建安全的更新文件夹。
+Could not extract and verify an update ZIP member.	无法解压并验证更新 ZIP 中的文件。
+The update ZIP directory does not match its members.	更新 ZIP 目录与其中的文件不一致。
+Invalid portable update workspace or archive limits.	便携版更新工作区或归档限制无效。
+Could not create a private update workspace.	无法创建专用更新工作区。
+The archive lacks the Windows x64 Qt portable application layout.	归档中缺少 Windows x64 Qt 便携版所需的目录结构。
+Could not restore the fixture. Its backup is in %1.	无法恢复测试副本。备份位于 %1。
+The temporary fixture cannot be updated.	无法更新临时测试副本。
+Could not move the old fixture to its backup.	无法将旧测试副本移至备份位置。
+Could not activate the update. The old fixture was restored.	无法启用更新。已恢复旧测试副本。
+The update failed its launch probe. The old fixture was restored.	更新未通过启动检查。已恢复旧测试副本。
+The export queue is closing.	导出队列正在关闭。
+Choose a local export destination.	请选择本地导出位置。
+The export format is unavailable.	导出格式不可用。
+The export queue is full. Wait for a job to finish or cancel one.	导出队列已满。请等待任务完成或取消一个任务。
+An export to %1 is already scheduled.	已安排导出到 %1。
+The export destination already exists.	导出目标已存在。
+Export cancelled	导出已取消
+The export destination changed after it was queued.	加入队列后导出目标发生变化。
+Exported %1	已导出 %1
+Export failed.	导出失败。
+This media has no local path to preview.	此素材没有可预览的本地路径。
+This media could not be previewed.	无法预览此素材。
+Could not start whisper.cpp: %1	无法启动 whisper.cpp：%1
+A transcription is already running.	已有转写任务正在运行。
+The original media file is unavailable.	原素材文件不可用。
+Choose a working whisper.cpp command-line executable.	请选择可用的 whisper.cpp 命令行可执行文件。
+Choose a whisper.cpp model file.	请选择 whisper.cpp 模型文件。
+Use Auto or a whisper.cpp language code such as en or zh.	请使用 Auto 或 whisper.cpp 语言代码，例如 en 或 zh。
+Could not create a temporary transcription directory.	无法创建转写临时目录。
+Preparing source audio…	正在准备源音频…
+The source file changed during transcription.	转写期间源文件发生变化。
+Recognizing speech locally…	正在本地识别语音…
+The local recognition process failed.	本地识别进程失败。
+The local recognition process failed: %1	本地识别进程失败：%1
+Cancelling transcription…	正在取消转写…
+Transcription cancelled	已取消转写
+Transcription complete	转写完成
+The release response could not be read.	无法读取发行信息响应。
+Could not read update settings. %1	无法读取更新设置。%1
+Could not create the update settings folder.	无法创建更新设置文件夹。
+Could not open the update settings for writing.	无法打开更新设置以写入。
+Could not save update settings. %1	无法保存更新设置。%1
+Checking for updates…	正在检查更新…
+Update check failed. %1	检查更新失败。%1
+A verifiable Windows Qt archive is unavailable for this release.	此版本没有可验证的 Windows Qt 发行包。
+No update is available.	暂无更新。
+This version will be skipped during automatic checks.	自动检查时将跳过此版本。
+Editroom will check again tomorrow.	Editroom 将于明天再次检查。
+Downloading update…	正在下载更新…
+Reading the release checksum…	正在读取发行校验值…
+Could not create the update download folder.	无法创建更新下载文件夹。
+Could not create a private download folder.	无法创建专用下载文件夹。
+Could not open the update archive for writing. %1	无法打开更新包以写入。%1
+The download is larger than the expected file.	下载内容超过预期文件大小。
+Could not write the update archive. %1	无法写入更新包。%1
+The release redirected to an unexpected download location.	发行下载被重定向至非预期位置。
+HTTP %1	HTTP %1
+Update download failed. %1	更新下载失败。%1
+The release checksum file does not identify this archive.	发行校验文件中没有此更新包。
+The archive failed its size, ZIP or SHA-256 verification.	更新包未通过大小、ZIP 或 SHA-256 校验。
+Could not save the verified archive. %1	无法保存已验证的更新包。%1
+Verified update saved. Open the download folder to use it.	已保存并验证更新。请打开下载文件夹使用。
+Download canceled.	下载已取消。
+Could not open the update download folder.	无法打开更新下载文件夹。
+Could not scan project recovery copies.	无法扫描工程恢复副本。
+Could not open a project recovery copy.	无法打开工程恢复副本。
+Could not claim a project recovery copy.	无法接管工程恢复副本。
+Recovered edits as a separate project. Save them with a new name.	已将编辑恢复为独立工程。请另存为新名称。
+Recovered unsaved edits.	已恢复未保存的编辑。
+Reopened the last project.	已重新打开上次的工程。
+Could not reopen the last project.	无法重新打开上次的工程。
+Could not remember the current project.	无法记录当前工程。
+Could not save the autosave setting.	无法保存自动保存设置。
+Could not clear recent projects.	无法清空最近工程。
+Could not autosave the original project.	无法自动保存原工程。
+The original project changed or is in use.	原工程已变化或正在使用中。
+Could not create the project recovery directory.	无法创建工程恢复目录。
+Could not save a project recovery copy.	无法保存工程恢复副本。
+%1 Edits were saved to a recovery copy.	%1 编辑已保存到恢复副本。
+Could not remove a superseded project recovery copy.	无法移除已被替代的工程恢复副本。
+Sequence Settings	序列设置
+Width	宽度
+Sequence width	序列宽度
+Height	高度
+Sequence height	序列高度
+Sequence frame rate	序列帧率
+Match Selected Video	匹配所选视频
+HLG HDR	HLG HDR
+Use 10-bit BT.2020 HLG sources at the sequence size for full-frame cuts.	全画幅剪切请使用与序列尺寸一致的 10 位 BT.2020 HLG 源素材。
+Settings	设置
+Interface language	界面语言
+Language saved. Restart Editroom to apply it to all windows and messages.	语言已保存。重启 Editroom 后将应用到所有窗口和消息。
+Language changes take effect after restarting Editroom.	语言更改将在重启 Editroom 后生效。
+Choose a local whisper.cpp executable and model in the captions dialog.	请在字幕对话框中选择本地 whisper.cpp 可执行文件和模型。
+The source or transcription runtime could not be identified.	无法识别源文件或转写运行环境。
+Too many requests.	请求过多。
+The transcription queue is full.	转写队列已满。
+The source or transcription runtime changed before recognition started.	识别开始前源文件或转写运行环境发生变化。
+Tracks	轨道
+Ducks under another track	在另一轨道发声时降低音量
+Locked	已锁定
+Hidden	已隐藏
+Muted	已静音
+Solo	独奏
+%1 level	%1 电平
+Mute	静音
+Track Gain…	轨道增益…
+Move Track Up	上移轨道
+Move Track Down	下移轨道
+Close Gaps on Track	闭合轨道空隙
+Remove Track	移除轨道
+Duck Under	闪避目标
+Down %1 dB	降低 %1 dB
+Track Gain	轨道增益
+%1 dB	%1 dB
+Track gain	轨道增益
+Updates	更新
+Installed version %1	已安装版本 %1
+Development build	开发构建
+Checking…	正在检查…
+Check Now	立即检查
+Last checked %1	上次检查：%1
+Automatically check for updates	自动检查更新
+Channel	通道
+Update channel	更新通道
+Stable	稳定版
+Beta and stable	测试版和稳定版
+%1 is skipped during automatic checks.	自动检查时将跳过 %1。
+Editroom %1 is available	Editroom %1 已发布
+Update download progress	更新下载进度
+Cancel Download	取消下载
+Open Download Folder	打开下载文件夹
+Download Update	下载更新
+Remind Me Later	稍后提醒
+Skip This Version	跳过此版本
+The recognition result is unreadable or has invalid source times.	识别结果无法读取或包含无效的源时间码。
+Verify the editor window and exit.	验证编辑器窗口后退出。
+Verify playback on the project supplied to --smoke-test.	验证 --smoke-test 指定工程的播放。
+Editroom projects or media to open.	要打开的 Editroom 工程或素材。
+Could not apply the edit.	无法应用此编辑。
+Could not apply clip properties.	无法应用片段属性。
+The file or resource could not be found.	找不到文件或资源。
+Access was denied. Check file permissions.	访问被拒绝，请检查文件权限。
+There is not enough free disk space.	磁盘剩余空间不足。
+The values are invalid or conflict with the current edit.	参数无效或与当前编辑冲突。
+This operation or media format is not supported.	不支持此操作或媒体格式。
+The file or resource is currently in use.	文件或资源当前正在使用。
+The operation was cancelled.	操作已取消。
+The operation timed out.	操作超时。
+Could not initialize the audio device.	无法初始化音频设备。
+Could not open the audio device.	无法打开音频设备。
+Could not prepare audio scrubbing.	无法准备音频拖动预听。
+Timeline updated by an external agent	外部代理已更新时间线
+%1 %2	%1 %2
+The settings file could not be read.	无法读取设置文件。
+Whisper returned invalid JSON.	Whisper 返回了无效的 JSON。
+Could not write the recognized words.	无法写入识别出的词语。
+Could not start whisper.cpp.	无法启动 whisper.cpp。
+Could not save update settings.	无法保存更新设置。
+Could not open the update archive for writing.	无法打开更新归档以写入。
+Could not write the update archive.	无法写入更新归档。
+Could not save the verified archive.	无法保存已验证的归档。
+Could not start Editroom file forwarding.	无法启动 Editroom 文件转发。
+Update download failed.	更新下载失败。
+The speech model does not support the selected language.	语音模型不支持所选语言。

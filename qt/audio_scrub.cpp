@@ -71,7 +71,7 @@ QString AudioScrubOutput::open(const QObject *owner)
         if (SDL_WasInit(SDL_INIT_AUDIO))
             return QObject::tr("The audio device is still in use.");
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0)
-            return QString::fromUtf8(SDL_GetError());
+            return externalFailure(QString::fromUtf8(SDL_GetError()), QObject::tr("Could not initialize the audio device."));
         SDL_AudioSpec wanted{};
         wanted.freq = ER_SCRUB_AUDIO_RATE;
         wanted.format = AUDIO_S16LSB;
@@ -79,7 +79,8 @@ QString AudioScrubOutput::open(const QObject *owner)
         wanted.samples = 256;
         device_ = SDL_OpenAudioDevice(nullptr, 0, &wanted, nullptr, 0);
         if (!device_) {
-            const QString error = QString::fromUtf8(SDL_GetError());
+            const QString error = externalFailure(QString::fromUtf8(SDL_GetError()),
+                QObject::tr("Could not open the audio device."));
             SDL_QuitSubSystem(SDL_INIT_AUDIO);
             return error;
         }
@@ -206,7 +207,7 @@ void EditorController::prepareScrubAudio()
             GBytes *pcm = er_scrub_audio_render(snapshot.get(), cancel.get(), &failure);
             const CoreError error(failure);
             return ScrubAudioResult{pcm ? std::shared_ptr<GBytes>(pcm, g_bytes_unref) : nullptr,
-                                    error ? QString::fromUtf8(error->message) : QString{}, !pcm};
+                                    error ? coreFailure(error.get(), QObject::tr("Could not prepare audio scrubbing.")) : QString{}, !pcm};
         }));
 }
 

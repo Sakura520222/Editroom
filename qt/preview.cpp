@@ -42,7 +42,7 @@ namespace {
 QString errorMessage(GError *error, QString fallback)
 {
     CoreError owned(error);
-    return owned ? QString::fromUtf8(owned->message) : fallback;
+    return coreFailure(owned.get(), fallback);
 }
 
 QImage seekImage(ErMedia *graph, double time, GError **error)

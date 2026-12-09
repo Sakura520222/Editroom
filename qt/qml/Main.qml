@@ -510,6 +510,7 @@ ApplicationWindow {
     readonly property bool editingShortcuts: !search.activeFocus && !unsaved.opened
         && !exportOptions.opened && !clipProperties.opened && !exports.opened && !closeExports.opened
         && !captionsDialog.opened && !sequenceSettings.opened && !quitWorkspace.opened
+        && !(settingsPanel.status === Loader.Ready && settingsPanel.item.opened)
     Shortcut { sequence: "Space"; enabled: window.editingShortcuts && window.viewerCanPlay; onActivated: window.toggleViewerPlayback() }
     Shortcut { sequence: "S"; enabled: window.editingShortcuts && splitAction.enabled; onActivated: window.backend.splitSelected() }
     Shortcut { sequence: "Delete"; enabled: window.editingShortcuts && removeAction.enabled; onActivated: window.backend.removeSelected() }
@@ -703,6 +704,12 @@ ApplicationWindow {
         Menu {
             title: qsTr("&Tools")
             MenuItem {
+                objectName: "settingsMenuItem"
+                text: qsTr("Settings…")
+                enabled: typeof uiLanguage !== "undefined"
+                onTriggered: if (settingsPanel.status === Loader.Ready) settingsPanel.item.open()
+            }
+            MenuItem {
                 text: qsTr("Captions…")
                 enabled: !window.backend.importing
                 onTriggered: captionsDialog.openFor(window.backend.selectedClipId)
@@ -766,6 +773,15 @@ ApplicationWindow {
                 }
                 CommandButton { action: exportAction; text: qsTr("Export"); prominent: true }
             }
+        }
+    }
+
+    Loader {
+        id: settingsPanel
+        active: typeof uiLanguage !== "undefined"
+        sourceComponent: SettingsDialog {
+            parent: Overlay.overlay
+            languageSettings: typeof uiLanguage !== "undefined" ? uiLanguage : null
         }
     }
 
@@ -1386,10 +1402,12 @@ ApplicationWindow {
     }
     ExportDialog {
         id: exportOptions
+        objectName: "exportDialog"
         backend: window.backend
     }
     ExportQueueDialog {
         id: exports
+        objectName: "exportQueueDialog"
         queue: window.backend.exportQueue
     }
     Dialog {
@@ -1449,14 +1467,17 @@ ApplicationWindow {
     }
     ClipProperties {
         id: clipProperties
+        objectName: "clipPropertiesDialog"
         backend: window.backend
     }
     CaptionsDialog {
         id: captionsDialog
+        objectName: "captionsDialog"
         backend: window.backend
     }
     SequenceDialog {
         id: sequenceSettings
+        objectName: "sequenceDialog"
         backend: window.backend
         selectedMedia: window.selectedMedia
     }
@@ -1464,6 +1485,7 @@ ApplicationWindow {
         id: updatePanel
         active: window.updateManager !== null
         sourceComponent: UpdatesDialog {
+            objectName: "updatesDialog"
             parent: Overlay.overlay
             manager: window.updateManager
         }

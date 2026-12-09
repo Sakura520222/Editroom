@@ -49,7 +49,7 @@ private:
     };
 
     void startNext();
-    void deliver(const Transcript *transcript, const QString &error);
+    void deliver(const Transcript *transcript, const QString &error, bool unsupportedLanguage = false);
     void recognized(const QString &path);
 
     QtTranscriptCache cache_;

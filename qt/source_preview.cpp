@@ -104,7 +104,7 @@ bool QtSourcePreview::open(const ErAsset &asset)
     ProjectSnapshot source = sourceSequence(asset, &failure);
     const CoreError error(failure);
     if (!source) {
-        setStatus(error ? text(error->message) : tr("This media could not be previewed."));
+        setStatus(coreFailure(error.get(), tr("This media could not be previewed.")));
         return false;
     }
 

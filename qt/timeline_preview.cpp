@@ -159,7 +159,7 @@ TimelinePreviewResult RenderedTimelinePreview::render(ProjectSnapshot project,
         GError *failure = nullptr;
         if (!er_timeline_preview_render(project.get(), paths.get(), &chunk, cancel, &failure)) {
             const CoreError error(failure);
-            return error ? QString::fromUtf8(error->message) : QObject::tr("Could not render the playback preview.");
+            return coreFailure(error.get(), QObject::tr("Could not render the playback preview."));
         }
         preview->segments_.append({std::move(folder), stamp(file, cancel), fingerprint, begin, end});
         return {};
@@ -194,7 +194,7 @@ TimelinePreviewResult RenderedTimelinePreview::render(ProjectSnapshot project,
         size_t(chunks.size()), cancel, &failure));
     const CoreError error(failure);
     if (!preview->project_)
-        return {{}, error ? QString::fromUtf8(error->message) : QObject::tr("Could not open the rendered preview.")};
+        return {{}, coreFailure(error.get(), QObject::tr("Could not open the rendered preview."))};
     if (!preview->sourcesCurrent(cancel) ||
         !std::all_of(preview->proxyInputs_.cbegin(), preview->proxyInputs_.cend(), [&](const Input &input) {
             return stamp(input.path, cancel) == input;

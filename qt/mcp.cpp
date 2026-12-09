@@ -157,8 +157,7 @@ bool QtMcp::start(quint16 requestedPort, QString *error)
     const CoreError ownedError(failure);
     if (!m_server) {
         if (error)
-            *error = ownedError ? QString::fromUtf8(ownedError->message)
-                                : QObject::tr("Could not start the Editroom MCP listener.");
+            *error = coreFailure(ownedError.get(), QObject::tr("Could not start the Editroom MCP listener."));
         return false;
     }
     m_timer.start(8);
@@ -216,12 +215,12 @@ gboolean QtMcp::readState(gpointer self, ErMcpState *state)
     return TRUE;
 }
 
-void QtMcp::commitEdit(gpointer self, const ErMcpState *state, ErProject *before, const char *message)
+void QtMcp::commitEdit(gpointer self, const ErMcpState *state, ErProject *before, const char *)
 {
     auto &mcp = *static_cast<QtMcp *>(self);
     Project snapshot(before);
     if (mcp.m_editor && state->editor == mcp.m_editor)
-        mcp.m_editor->commit(std::move(snapshot), QString::fromUtf8(message));
+        mcp.m_editor->commit(std::move(snapshot), QObject::tr("Timeline updated by an external agent"));
 }
 
 gboolean QtMcp::timelineCommand(gpointer self, const ErMcpState *state, const ErMcpCommand *command,

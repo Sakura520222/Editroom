@@ -68,7 +68,7 @@ QString convertTranscript(const QString &input, const QString &output, double so
     QJsonParseError error;
     QJsonDocument report = QJsonDocument::fromJson(recognised.readAll(), &error);
     if (error.error != QJsonParseError::NoError || !report.isObject())
-        return QObject::tr("Whisper returned invalid JSON: %1").arg(error.errorString());
+        return externalFailure(error.errorString(), QObject::tr("Whisper returned invalid JSON."));
     QJsonObject root = report.object();
     const QJsonValue transcription = root.value(QStringLiteral("transcription"));
     if (!transcription.isArray())
@@ -97,7 +97,7 @@ QString convertTranscript(const QString &input, const QString &output, double so
     }).toJson(QJsonDocument::Compact);
     QSaveFile result(output);
     if (!result.open(QIODevice::WriteOnly) || result.write(document) != document.size() || !result.commit())
-        return QObject::tr("Could not write the recognized words: %1").arg(result.errorString());
+        return externalFailure(result.errorString(), QObject::tr("Could not write the recognized words."));
     return {};
 }
 } // namespace
@@ -112,7 +112,7 @@ QtTranscription::QtTranscription(QObject *parent) : QObject(parent)
     connect(&m_whisper, &QProcess::finished, this, &QtTranscription::recognitionFinished);
     connect(&m_whisper, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (m_stage == Stage::Recognizing && error == QProcess::FailedToStart)
-            finish(tr("Could not start whisper.cpp: %1").arg(m_whisper.errorString()));
+            finish(externalFailure(m_whisper.errorString(), tr("Could not start whisper.cpp.")));
     });
 }
 
@@ -132,6 +132,7 @@ QtTranscription::~QtTranscription()
 bool QtTranscription::busy() const { return m_stage != Stage::Idle; }
 int QtTranscription::progress() const { return m_progress; }
 QString QtTranscription::status() const { return m_status; }
+bool QtTranscription::unsupportedLanguage() const { return m_unsupportedLanguage; }
 
 bool QtTranscription::start(const QString &sourcePath, const QString &whisperExecutable,
                             const QString &modelPath, const QString &language, QString *error)
@@ -169,6 +170,7 @@ bool QtTranscription::start(const QString &sourcePath, const QString &whisperExe
     m_model = staged.isEmpty() ? modelAbsolute : alternateModel;
     m_language = locale.isEmpty() ? QStringLiteral("auto") : locale;
     m_diagnostics.clear();
+    m_unsupportedLanguage = false;
     m_cancel = std::shared_ptr<GCancellable>(g_cancellable_new(), g_object_unref);
     m_workspace = std::move(workspace);
     m_cancelled = false;
@@ -185,8 +187,8 @@ bool QtTranscription::start(const QString &sourcePath, const QString &whisperExe
         const bool ok = er_transcription_extract_audio(source.toUtf8().constData(), wav.toUtf8().constData(),
                                                         &offset, cancel.get(), &failure);
         const CoreError detail(failure);
-        return Extraction{ok ? QString{} : detail ? QString::fromUtf8(detail->message)
-                                                  : QObject::tr("Could not prepare the source audio."), offset};
+        return Extraction{ok ? QString{} : coreFailure(detail.get(),
+            QObject::tr("Could not prepare the source audio.")), offset};
     }));
     show(tr("Preparing source audio…"), -1);
     return true;
@@ -261,10 +263,14 @@ void QtTranscription::recognitionFinished(int code, QProcess::ExitStatus state)
         finish();
         return;
     }
-    if (state != QProcess::NormalExit || code != 0) {
+    const auto diagnostic = m_diagnostics.toLower();
+    m_unsupportedLanguage = diagnostic.contains("unknown language") || diagnostic.contains("unsupported language");
+    // Some whisper.cpp versions print usage and exit successfully for an unknown language.
+    if (state != QProcess::NormalExit || code != 0 || m_unsupportedLanguage) {
         const QByteArray details = m_diagnostics.trimmed().right(600);
-        finish(details.isEmpty() ? tr("The local recognition process failed.") :
-                                   tr("The local recognition process failed: %1").arg(QString::fromUtf8(details)));
+        finish(externalFailure(QString::fromUtf8(details), m_unsupportedLanguage
+            ? tr("The speech model does not support the selected language.")
+            : tr("The local recognition process failed.")));
         return;
     }
     if (!sourceUnchanged()) {

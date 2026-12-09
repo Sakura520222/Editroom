@@ -38,7 +38,7 @@ bool loadSettings(GKeyFile *settings, const QString &path, QString &detail)
         GKeyFileFlags(G_KEY_FILE_KEEP_COMMENTS | G_KEY_FILE_KEEP_TRANSLATIONS), &rawError))
         return true;
     const CoreError error(rawError);
-    detail = error ? QString::fromUtf8(error->message) : QString{};
+    detail = coreFailure(error.get(), QObject::tr("The settings file could not be read."));
     return false;
 }
 
@@ -102,7 +102,7 @@ QtUpdates::QtUpdates(QString settingsFile, QObject *parent)
             const CoreError error(rawError);
             QString detail;
             if (!checked)
-                detail = error ? QString::fromUtf8(error->message) : tr("The release response could not be read.");
+                detail = coreFailure(error.get(), tr("The release response could not be read."));
             return CheckResult{Update(raw, er_windows_update_free), detail};
         }, new QNetworkAccessManager, parent)
 {
@@ -196,7 +196,7 @@ bool QtUpdates::writeSettings()
     file.setDirectWriteFallback(false);
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(bytes, static_cast<qint64>(size)) != static_cast<qint64>(size) || !file.commit()) {
-        m_status = tr("Could not save update settings. %1").arg(file.errorString());
+        m_status = externalFailure(file.errorString(), tr("Could not save update settings."));
         return false;
     }
     return true;
@@ -350,7 +350,7 @@ void QtUpdates::beginArchive()
     m_file = std::make_unique<QSaveFile>(m_directory->filePath(archiveName(*m_update)));
     m_file->setDirectWriteFallback(false);
     if (!m_file->open(QIODevice::WriteOnly)) {
-        failDownload(tr("Could not open the update archive for writing. %1").arg(m_file->errorString()));
+        failDownload(externalFailure(m_file->errorString(), tr("Could not open the update archive for writing.")));
         return;
     }
     m_transfer = Transfer::Archive;
@@ -404,7 +404,7 @@ void QtUpdates::readReply()
             if (m_zipHeader.size() < 4)
                 m_zipHeader += bytes.first(std::min(qsizetype(4) - m_zipHeader.size(), bytes.size()));
             if (m_file->write(bytes) != bytes.size()) {
-                failDownload(tr("Could not write the update archive. %1").arg(m_file->errorString()));
+                failDownload(externalFailure(m_file->errorString(), tr("Could not write the update archive.")));
                 return;
             }
             m_hash.addData(bytes);
@@ -434,9 +434,9 @@ void QtUpdates::replyFinished()
         return;
     }
     if (reply->error() != QNetworkReply::NoError || status != 200) {
-        const QString detail = reply->error() != QNetworkReply::NoError ?
-            reply->errorString() : tr("HTTP %1").arg(status);
-        failDownload(tr("Update download failed. %1").arg(detail));
+        const QString summary = status ? tr("Update download failed. %1").arg(tr("HTTP %1").arg(status))
+                                       : tr("Update download failed.");
+        failDownload(externalFailure(reply->errorString(), summary));
         return;
     }
     readReply();
@@ -461,7 +461,7 @@ void QtUpdates::replyFinished()
         return;
     }
     if (!m_file->commit()) {
-        failDownload(tr("Could not save the verified archive. %1").arg(m_file->errorString()));
+        failDownload(externalFailure(m_file->errorString(), tr("Could not save the verified archive.")));
         return;
     }
     m_stagedPath = m_file->fileName();

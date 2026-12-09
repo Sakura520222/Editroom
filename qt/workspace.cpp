@@ -63,7 +63,7 @@ QString ownedRecoveryFile(const QString &directory, const QString &id)
 
 QString detail(const CoreError &error, const QString &fallback)
 {
-    return error ? QString::fromUtf8(error->message) : fallback;
+    return coreFailure(error.get(), fallback);
 }
 } // namespace
 

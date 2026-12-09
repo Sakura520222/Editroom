@@ -247,7 +247,7 @@ void QtExportQueue::startNext()
                 return {State::Done, tr("Exported %1").arg(QFileInfo(path).fileName()), report};
             if (error && g_error_matches(error.get(), G_IO_ERROR, G_IO_ERROR_CANCELLED))
                 return {State::Cancelled, tr("Export cancelled")};
-            return {State::Failed, error ? QString::fromUtf8(error->message) : tr("Export failed.")};
+            return {State::Failed, coreFailure(error.get(), tr("Export failed."))};
         }));
 }
 

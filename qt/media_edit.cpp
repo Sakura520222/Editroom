@@ -84,8 +84,8 @@ MediaRepair probeRepair(const QUuid &document, const QList<Source> &sources, con
         if (!media || source.kind != media->kind || !after.isFile() ||
             after.size() != bytes || after.lastModified() != modified) {
             if (required)
-                result.error = error ? text(error->message)
-                    : QObject::tr("The replacement has a different media type or changed while it was being checked.");
+                result.error = coreFailure(error.get(),
+                    QObject::tr("The replacement has a different media type or changed while it was being checked."));
             return;
         }
         result.replacements.append({source.id, source.path, std::move(media), required});
@@ -291,7 +291,7 @@ void EditorController::finishMediaRepair()
                                                result.newFolder.toUtf8().constData(), &failure);
             const CoreError error(failure);
             if (error)
-                message = text(error->message);
+                message = coreFailure(error.get(), tr("Could not relink media."));
         }
         for (const MediaReplacement &replacement : result.replacements) {
             if (!message.isEmpty())
@@ -312,7 +312,7 @@ void EditorController::finishMediaRepair()
             if (applied)
                 changed = true;
             else if (replacement.required)
-                message = error ? text(error->message) : tr("Could not relink media.");
+                message = coreFailure(error.get(), tr("Could not relink media."));
         }
     }
     if (message.isEmpty()) {

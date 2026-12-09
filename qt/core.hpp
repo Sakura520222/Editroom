@@ -21,6 +21,12 @@ extern "C" {
 }
 
 #include <memory>
+#include <QString>
+
+// Keep untranslated library diagnostics out of user-facing status messages.
+// The original domain, code and message remain available in Qt's warning log.
+QString coreFailure(const GError *error, const QString &summary);
+QString externalFailure(const QString &diagnostic, const QString &summary);
 
 struct ProjectDeleter {
     void operator()(ErProject *project) const { er_project_free(project); }

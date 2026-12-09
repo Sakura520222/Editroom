@@ -23,13 +23,6 @@ QJsonObject transcriptStatus(const SpeechAsset &asset, const QString &status, co
             {QStringLiteral("note"), detail}};
 }
 
-QString recognitionStatus(const QString &message)
-{
-    return message.contains(QStringLiteral("unknown language"), Qt::CaseInsensitive) ||
-           message.contains(QStringLiteral("unsupported language"), Qt::CaseInsensitive)
-        ? QStringLiteral("unsupported_language") : QStringLiteral("failed");
-}
-
 QJsonObject findMedia(const QList<SpeechAsset> &assets, const QString &shows, const QString &said,
                       const SpeechRuntime &runtime, const QtTranscriptCache &cache)
 {
@@ -104,7 +97,9 @@ SpeechLibrary::SpeechLibrary()
 {
     pool_.setMaxThreadCount(2);
     connect(&worker_, &QtTranscription::ready, this, [this](const QString &path) { recognized(path); });
-    connect(&worker_, &QtTranscription::failed, this, [this](const QString &error) { deliver(nullptr, error); });
+    connect(&worker_, &QtTranscription::failed, this, [this](const QString &error) {
+        deliver(nullptr, error, worker_.unsupportedLanguage());
+    });
 }
 
 SpeechLibrary::~SpeechLibrary()
@@ -238,7 +233,7 @@ void SpeechLibrary::recognized(const QString &path)
     }
 }
 
-void SpeechLibrary::deliver(const Transcript *transcript, const QString &error)
+void SpeechLibrary::deliver(const Transcript *transcript, const QString &error, bool unsupportedLanguage)
 {
     if (!active_)
         return;
@@ -247,7 +242,8 @@ void SpeechLibrary::deliver(const Transcript *transcript, const QString &error)
         request.reply->result = transcript
             ? transcriptResult(*transcript, request.asset.id, request.asset.name,
                                request.asset.duration, request.includeWords)
-            : transcriptStatus(request.asset, recognitionStatus(error), error);
+            : transcriptStatus(request.asset, unsupportedLanguage ? QStringLiteral("unsupported_language")
+                                                                 : QStringLiteral("failed"), error);
     }
     active_.reset();
     QMetaObject::invokeMethod(this, [this] { startNext(); }, Qt::QueuedConnection);

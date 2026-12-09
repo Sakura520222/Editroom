@@ -90,7 +90,7 @@ void checkResult(const QString &result, const QString &source)
     qInfo() << "Real recognition:" << text.trimmed() << "first word offset" << first->start << "seconds";
 }
 
-enum class Run { Success, Cancel, Changed };
+enum class Run { Success, Cancel, Changed, Unsupported };
 
 void exercise(const QString &exe, const QString &model, const QString &source, Run expected)
 {
@@ -104,7 +104,9 @@ void exercise(const QString &exe, const QString &model, const QString &source, R
     });
     QObject::connect(&transcription, &QtTranscription::failed, &loop, [&](const QString &error) {
         failed = true;
-        require(expected == Run::Changed && error.contains(QStringLiteral("source file changed")), qPrintable(error));
+        require((expected == Run::Changed && error.contains(QStringLiteral("source file changed"))) ||
+                (expected == Run::Unsupported && transcription.unsupportedLanguage() &&
+                 error == QStringLiteral("The speech model does not support the selected language.")), qPrintable(error));
     });
     QObject::connect(&transcription, &QtTranscription::changed, &loop, [&] {
         if (!transcription.busy())
@@ -129,12 +131,13 @@ void exercise(const QString &exe, const QString &model, const QString &source, R
     });
     QTimer::singleShot(35000, &loop, &QEventLoop::quit);
     QString error;
-    require(transcription.start(source, exe, model, QStringLiteral("en"), &error), qPrintable(error));
+    require(transcription.start(source, exe, model, expected == Run::Unsupported ? QStringLiteral("zz")
+                                                                              : QStringLiteral("en"), &error), qPrintable(error));
     loop.exec();
     require(finished && !transcription.busy() && action, "Offline recognition did not settle");
     if (expected == Run::Success)
         require(ready && !failed && progressed && transcription.progress() == 100, "Real recognition status failed");
-    else if (expected == Run::Changed)
+    else if (expected == Run::Changed || expected == Run::Unsupported)
         require(failed && !ready, "Changed media produced stale captions");
     else
         require(!ready && !failed && transcription.status() == QStringLiteral("Transcription cancelled"),
@@ -158,6 +161,7 @@ int main(int argc, char **argv)
     const QString changed = temp.filePath(QStringLiteral("changed.mp4"));
     require(QFile::copy(args[3], changed), "Could not copy stale-input fixture");
     exercise(args[1], args[2], changed, Run::Changed);
+    exercise(args[1], args[2], args[3], Run::Unsupported);
     puts("Offline speech, PCM timing, cancellation and stale-source detection passed.");
     return 0;
 }
