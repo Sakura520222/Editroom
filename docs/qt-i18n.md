@@ -37,6 +37,7 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software SDL_AUDIODRIVER=dummy \
 - 同一最终布局再加底层诊断不泄露的中英文断言后：**56/56，457.77 秒**，`build/qt-i18n-accept-tests.log`。之后的语音语言状态修复另行验证，不能把此日志算作其回归。
 - 最终 i18n 及语音状态修复（含未知语言零退出码）：**58/58，469.79 秒**，`build/qt-i18n-speech-tests.log`；配置/构建日志分别为 `build/qt-i18n-speech-configure.log`、`build/qt-i18n-speech-build.log`。其中真实 `editroom_qt_transcription_test` 为 2.36 秒、`editroom_qt_mcp_transcription_test` 为 6.52 秒；后者验证中文摘要不会改变 `unsupported_language` 协议状态。此前未配置真实语音参数的 56 项不包含这两项。
 - 后续任何测试和远端 Actions 结果应补充实际日志/链接，不能沿用仅覆盖 `acfef68` 的旧 Actions 声称本提交已远端验收。
+- i18n 提交 `9b96312` 的 [Actions 48322667905](https://github.com/Sakura520222/Editroom/actions/runs/48322667905) 在翻译检查步骤失败：697 条/语言的 lupdate 检查已找到全部条目，但 Python 以 CP1252 输出中文时触发 `UnicodeEncodeError`，尚未进入 Qt 构建/测试。检查脚本现显式使用 UTF-8 标准输出，并用 `PYTHONIOENCODING=cp1252` 复现环境验证；修复后的远端结果另记。
 
 真实语音回归的可选配置（文件为本机既有测试材料，不随发行包分发）：
 

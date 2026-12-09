@@ -5,6 +5,7 @@ import argparse
 import collections
 from pathlib import Path
 import re
+import sys
 import xml.etree.ElementTree as ET
 
 
@@ -18,6 +19,8 @@ ENGLISH_PLURALS = {
 
 
 def main():
+    # Windows CI may use CP1252 even though catalogs and diagnostic text are UTF-8.
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="仅检查目录，不写入")
     args = parser.parse_args()
