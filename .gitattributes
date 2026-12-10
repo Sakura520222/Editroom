@@ -1,2 +1,3 @@
 scripts/windows/*.sh text eol=lf
 scripts/macos/*.sh text eol=lf
+qt/i18n/*.ts text eol=lf
