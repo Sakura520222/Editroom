@@ -104,6 +104,7 @@ test_runners=(editroom_smoke editroom_export_formats editroom_fade_test editroom
               editroom_scrub_proxy_test editroom_scrub_audio_test editroom_audio_waveform_test editroom_audio_duck_test
               editroom_audio_waveform_cache_test editroom_loudness_test editroom_export_loudness_test
               editroom_source_frames_test)
+test_runners+=(editroom_mlt_preview_test)
 if [[ $frontend == qt ]]; then
     copy_binary "$app/editroom_qt.exe" "$bundle/bin/editroom_qt.exe"
     stage_qt
@@ -224,9 +225,11 @@ cp "$media/config/ffmpeg-license.txt" "$bundle/licenses/ffmpeg-runtime.txt"
 cp "$media"/sources/ffmpeg-*/COPYING.LGPLv2.1 "$bundle/licenses/FFmpeg-LGPLv2.1.txt"
 cp "$media"/sources/mlt-*/COPYING "$bundle/licenses/MLT-COPYING.txt"
 cp "$media/config/mlt-7.42.0-sdl2-audio-frame-ownership.patch" "$bundle/licenses/"
-printf '%s\n' 'MLT 7.42.0 includes the Editroom local sdl2_audio frame-ownership patch.' \
+cp "$media/config/mlt-7.42.0-native-preview-scaling.patch" "$bundle/licenses/"
+printf '%s\n' 'MLT 7.42.0 includes the Editroom local frame-ownership and native-preview-scaling patches.' \
     'The consumer clears its local frame pointer after transferring ownership to the video queue.' \
     'This prevents a second frame release on stop after the video thread has drained that queue.' \
+    'Progressive images avoid the legacy deinterlacer YUV422 round trip; swscale shrinks native planes before RGB conversion.' \
     'The corresponding source archive contains the original source, patch and build scripts.' \
     > "$bundle/licenses/MLT-LOCAL-CHANGES.txt"
 cp "$media"/sources/kvazaar-*/LICENSE "$bundle/licenses/Kvazaar-LICENSE.txt"

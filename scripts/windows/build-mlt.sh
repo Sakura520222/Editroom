@@ -13,7 +13,8 @@ work=$(realpath -m "$1")
 prefix="$work/prefix"
 source="$work/sources/mlt-$version"
 archive="$work/downloads/mlt-$version.tar.gz"
-fix="$repo/patches/mlt-$version-sdl2-audio-frame-ownership.patch"
+fixes=("$repo/patches/mlt-$version-sdl2-audio-frame-ownership.patch"
+       "$repo/patches/mlt-$version-native-preview-scaling.patch")
 mkdir -p "$work/downloads" "$work/sources" "$work/config" "$prefix"
 
 if ! printf '%s *%s\n' "$checksum" "$archive" | sha256sum --check --status; then
@@ -31,14 +32,16 @@ if [[ ! -d $source ]]; then
     rmdir -- "$temporary"
 fi
 grep -Fxq "$checksum" "$source/.editroom-source-sha256"
-if patch --directory="$source" --strip=1 --batch --forward --dry-run < "$fix" >/dev/null 2>&1; then
-    patch --directory="$source" --strip=1 --batch --forward < "$fix"
-else
-    # A repeated build is allowed only if the exact patch is already present.
-    patch --directory="$source" --strip=1 --batch --reverse --dry-run < "$fix" >/dev/null
-fi
-cp -- "$fix" "$work/config/"
-(cd "$repo" && sha256sum "patches/${fix##*/}") > "$work/config/mlt-patches-sha256.txt"
+for fix in "${fixes[@]}"; do
+    if patch --directory="$source" --strip=1 --batch --forward --dry-run < "$fix" >/dev/null 2>&1; then
+        patch --directory="$source" --strip=1 --batch --forward < "$fix"
+    else
+        # A repeated build is allowed only if the exact patch is already present.
+        patch --directory="$source" --strip=1 --batch --reverse --dry-run < "$fix" >/dev/null
+    fi
+    cp -- "$fix" "$work/config/"
+done
+(cd "$repo" && sha256sum "${fixes[@]/$repo\//}") > "$work/config/mlt-patches-sha256.txt"
 
 native_prefix=$(cygpath -am "$prefix")
 export PKG_CONFIG_PATH="$native_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"

@@ -80,6 +80,7 @@ if (Test-Path -LiteralPath (Join-Path $Bundle 'licenses\hardware-encoder-sources
 Invoke-Verified $ffmpeg @('-hide_banner', '-f', 'lavfi', '-i', 'color=black:s=160x90:r=30:d=0.25', '-pix_fmt', 'nv12', '-c:v', 'h264_mf', '-hw_encoding', '0', '-f', 'null', '-') 'Windows Media Foundation failed to encode H.264'
 
 Invoke-Verified (Join-Path $bin 'editroom_smoke.exe') @('.\ffmpeg.exe') 'The bundled A/V pipeline failed its integration test'
+Invoke-Verified (Join-Path $bin 'editroom_mlt_preview_test.exe') @() 'The bundled native downscale or interlaced normalizer failed'
 
 Invoke-Verified (Join-Path $bin 'editroom_export_formats.exe') @('.\ffmpeg.exe') 'The bundled HEVC and WAV exporters failed'
 

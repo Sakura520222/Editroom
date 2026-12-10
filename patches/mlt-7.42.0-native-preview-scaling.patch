@@ -1,0 +1,42 @@
+--- a/src/modules/avformat/filter_avdeinterlace.c
++++ b/src/modules/avformat/filter_avdeinterlace.c
+@@ -3 +3 @@
+- * Copyright (C) 2003-2017 Meltytech, LLC
++ * Copyright (C) 2003-2026 Meltytech, LLC
+@@ -313 +312,0 @@
+-    int error = 0;
+@@ -316,7 +315,4 @@
+-    // Determine if we need a writable version or not
+-    if (deinterlace && !writable)
+-        writable = !mlt_properties_get_int(MLT_FRAME_PROPERTIES(frame), "progressive");
+-
+-    // Get the input image
+-    *format = mlt_image_yuv422;
+-    error = mlt_frame_get_image(frame, image, format, width, height, 1);
++    // Decode first: progressive is authoritative only after lazy get_image.
++    // Progressive sources must not take a full-resolution YUV422 round trip.
++    *format = mlt_image_none;
++    int error = mlt_frame_get_image(frame, image, format, width, height, deinterlace || writable);
+@@ -325 +321 @@
+-    if (deinterlace && *format == mlt_image_yuv422 && *image != NULL
++    if (!error && deinterlace && *image != NULL
+@@ -326,0 +323,3 @@
++        error = mlt_frame_convert_image(frame, image, format, mlt_image_yuv422);
++        if (error || *format != mlt_image_yuv422)
++            return error ? error : 1;
+--- a/src/modules/core/filter_rescale.c
++++ b/src/modules/core/filter_rescale.c
+@@ -3 +3 @@
+- * Copyright (C) 2003-2025 Meltytech, LLC
++ * Copyright (C) 2003-2026 Meltytech, LLC
+@@ -223,0 +224,6 @@
++        else if (mlt_properties_get(filter_properties, "mlt_service")
++                 && !strcmp(mlt_properties_get(filter_properties, "mlt_service"), "swscale")
++                 && strcmp(interps, "none") && (iwidth > owidth || iheight > oheight))
++            // Let swscale shrink native planes before the outer get_image
++            // converts to the caller's requested RGB(A) format.
++            *format = mlt_image_none;
+@@ -244 +250,2 @@
+-                || *format == mlt_image_yuv444p10 || *format == mlt_image_rgba64) {
++                || *format == mlt_image_yuv444p10 || *format == mlt_image_rgba64
++                || *format == mlt_image_yuv422p16) {

@@ -1065,8 +1065,9 @@ static gboolean build_graph(ErMedia *media, const ErProject *project, MediaTrack
         goto graph_error;
     mlt_service_set_profile(MLT_TRACTOR_SERVICE(media->tractor), media->profile);
 
-    mlt_producer background = mlt_factory_producer(media->profile,
-        media->hdr ? "abnormal" : "loader-nogl", "color:#000000");
+    /* Color already renders at the requested size. Loader normalizers would
+     * render a sequence-sized black image, convert and downscale it per frame. */
+    mlt_producer background = mlt_factory_producer(media->profile, "abnormal", "color:#000000");
     if (!background)
         goto graph_error;
     mlt_properties_set_position(MLT_PRODUCER_PROPERTIES(background), "length", media->length);

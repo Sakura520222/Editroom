@@ -10,14 +10,14 @@
 | Qt Base、Qt Declarative | 共享库，LGPLv3 路线；第三方代码按各自通知 | `licenses/msys2/qt6-*`；匹配版本完整源码、MSYS2 配方及补丁在源码 ZIP 的 `Qt-sources`，附校验值 |
 | Qt 中文翻译目录 | 保留原始许可通知；正式发布前 owner 复核差异 | MSYS2 元数据为 `GPL-3.0-only WITH Qt-GPL-exception-1.0 AND BSD-3-Clause`，上游 `licenseRule.json` 的默认模块规则另列 LGPL-3.0-only 选项；`licenses/qt-translations/` 保留规则和 README，源码 ZIP 含精确版本全集。不把目录未经复核地概括为 LGPL |
 | FFmpeg 9.1 | 共享库，LGPLv2.1-or-later；关闭 GPL、version3、nonfree 与自动探测 | `FFmpeg-LGPLv2.1.txt`、`ffmpeg-runtime.txt`；源码 ZIP 的原始 tar、`ffmpeg-buildconf.txt`、构建脚本和编码器/import 清单 |
-| MLT 7.42.0 | 共享库，LGPL 路线；不分发 GPL 可选模块及 FFTW filters | `MLT-COPYING.txt`、`MLT-LOCAL-CHANGES.txt`；源码 ZIP 附原始源码、SDL2 帧所有权补丁、补丁哈希和 `mlt-buildconf.txt` |
+| MLT 7.42.0 | 共享库，LGPL 路线；不分发 GPL 可选模块及 FFTW filters | `MLT-COPYING.txt`、`MLT-LOCAL-CHANGES.txt`；源码 ZIP 附原始源码、SDL2 帧所有权与原生格式缩放补丁、补丁哈希和 `mlt-buildconf.txt` |
 | Kvazaar 2.3.2 | 共享 HEVC 编码库，BSD-3-Clause | `Kvazaar-LICENSE.txt`，原始源码 tar 与构建配置 |
 | libtiff 4.7.2 | MIT；独立共享构建关闭 JBIG | `libtiff-LICENSE.md`；源码、`tiff-buildconf.txt`、import 清单和 `build-tiff.sh`。系统 GdkPixbuf 使用该 ABI 兼容 DLL，避免引入 GPL JBIG-KIT |
 | libfacedetection | 静态合入应用，BSD-3-Clause | `libfacedetection-BSD-3-Clause.txt`、`libfacedetection-SOURCE.md`；Qt 源码 ZIP 附 `Vendor/libfacedetection` 的固定提交和模型源码 |
 | NVENC / AMF 接口头文件 | 各自 MIT/BSD 类通知；无显卡驱动运行库 | `NVCodec-Headers-NOTICES.txt`、`AMF-LICENSE.txt`、`hardware-encoder-sources.txt`、固定源码与每文件哈希 |
 | GdkPixbuf、GLib、Pango、Cairo 等及 C++ 运行库 | 各自 LGPL、MIT、BSD、FTL、GCC Runtime Library Exception 等 | `msys2-runtime-packages.tsv` 精确列包版本、原始许可字段、对应源码 URL；`licenses/msys2/` 放实际通知；源码 ZIP 的 `MSYS2-sources/` 放对应源包 |
 
-MLT 上游出处为 [v7.42.0](https://github.com/mltframework/mlt/tree/v7.42.0)；只部署 `core`、`avformat`、`gdk`、`plus`、`sdl2`、`xml`。本地 `mlt-7.42.0-sdl2-audio-frame-ownership.patch` 仅在音频 consumer 将帧所有权交给视频队列后清空局部指针，避免停止时视频线程已释放帧后再次释放；它是本仓库修复，不声称已被上游合并。
+MLT 上游出处为 [v7.42.0](https://github.com/mltframework/mlt/tree/v7.42.0)；只部署 `core`、`avformat`、`gdk`、`plus`、`sdl2`、`xml`。本地 `mlt-7.42.0-sdl2-audio-frame-ownership.patch` 仅在音频 consumer 将帧所有权交给视频队列后清空局部指针，避免停止时视频线程已释放帧后再次释放。`mlt-7.42.0-native-preview-scaling.patch` 在惰性解码确定 progressive 后跳过不必要的 YUV422 转换，并让 swscale 缩小原生平面后再转换为调用方格式；真正隔行画面仍执行去隔行。这两个补丁均为本仓库修复，不声称已被上游合并。此说明适用于重新构建的新候选，不能把新增补丁追认为旧 ZIP 的内容。
 
 应用 SDR H.264 使用 `h264_mf`（系统 Media Foundation），SDR HEVC 使用 BSD 的 `libkvazaar`，HLG 受限路径动态探测 `hevc_nvenc` / `hevc_amf`；音频使用 FFmpeg AAC 或 WAV PCM。FFmpeg 的 MP4/MOV/WAV 等封装器与完整编码器清单分别在源码 ZIP 的 `ffmpeg-muxers.txt`、`ffmpeg-encoders.txt`，编译选项在 `ffmpeg-buildconf.txt`。清单中存在其他内建编码器不表示应用 UI 支持全部导出格式；本构建 `--disable-gpl --disable-version3 --disable-nonfree --disable-autodetect`，GPL H.264/HEVC 编码器不进入运行 ZIP。
 

@@ -14,6 +14,12 @@ extern "C" {
 #include <QSaveFile>
 #include <QSettings>
 #include <QtEndian>
+#include <QQuickView>
+#include <QQuickItem>
+#include <QQmlContext>
+#include <QQmlComponent>
+#include <QSGRendererInterface>
+#include <atomic>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -55,6 +61,108 @@ QJsonObject memory()
 #endif
     return {{"available",false}};
 }
+// Optional native upload/presentation probe. This is not an audio/display loopback.
+class Presentation {
+public:
+    Presentation(EditorController &editor, const std::shared_ptr<PreviewStore> &store)
+        : preview(store)
+    {
+        if (!qEnvironmentVariableIsSet("ER_LONG_GOP_NATIVE")) return;
+        view=std::make_unique<QQuickView>();
+        view->engine()->addImageProvider("preview",new PreviewProvider(store));
+        view->rootContext()->setContextProperty("editor",&editor);
+        QQmlComponent component(view->engine());
+        component.setData(R"(
+            import QtQuick
+            Rectangle {
+                width: 1040; height: 660; color: "#151515"
+                Image {
+                    objectName: "probeImage"
+                    anchors.fill: parent; anchors.margins: 32
+                    source: editor.previewSource; cache: false; asynchronous: false
+                    fillMode: Image.PreserveAspectFit
+                }
+            })",QUrl("inline:stage4.qml"));
+        if (!waitFor([&]{return component.status()!=QQmlComponent::Loading;},10000) || !component.isReady())
+            qFatal("Native preview QML failed: %s",qPrintable(component.errorString()));
+        view->setContent(QUrl(),&component,component.create());
+        view->setTitle("Editroom Stage 4 native preview");
+        view->resize(1040,660);
+        QObject::connect(&editor,&EditorController::previewChanged,view.get(),[this,&editor] {
+            const QMutexLocker lock(&mutex);
+            currentTime=editor.time(); ++serial;
+        });
+        QObject::connect(view.get(),&QQuickWindow::beforeSynchronizing,view.get(),[this] {
+            const QMutexLocker lock(&mutex);
+            synchronizedSerial=serial; synchronizedTime=currentTime;
+        },Qt::DirectConnection);
+        QObject::connect(view.get(),&QQuickWindow::frameSwapped,view.get(),[this] {
+            const QMutexLocker lock(&mutex);
+            if (!recording || synchronizedSerial==lastSerial) return;
+            lastSerial=synchronizedSerial;
+            if (frames++) gaps.push_back((clock.nsecsElapsed()-lastWall)/1e6);
+            else {firstWall=clock.nsecsElapsed();firstTime=synchronizedTime;}
+            lastWall=clock.nsecsElapsed();lastTime=synchronizedTime;
+        },Qt::DirectConnection);
+        view->show();
+        if (!waitFor([this]{return view->isExposed();},10000))
+            qFatal("Native preview window was not exposed");
+        picture=view->rootObject()->findChild<QQuickItem *>("probeImage");
+        if (!picture) qFatal("Native preview image item is missing");
+    }
+    void start()
+    {
+        if (!view) return;
+        const QMutexLocker lock(&mutex);
+        recording=false; frames=0; gaps.clear(); lastSerial=serial;clock.start(); recording=true;
+    }
+    QJsonObject stop()
+    {
+        if (!view) return {{"measured",false}};
+        recording=false;
+        // grabWindow waits for render completion before reading collected data.
+        const auto image=view->grabWindow();
+        const double paintedWidth=picture->property("paintedWidth").toDouble();
+        const double paintedHeight=picture->property("paintedHeight").toDouble();
+        const auto corner=picture->mapToScene(QPointF((picture->width()-paintedWidth)/2,
+                                                     (picture->height()-paintedHeight)/2));
+        const double dpr=view->devicePixelRatio();
+        const QRect area(qRound(corner.x()*dpr),qRound(corner.y()*dpr),
+                         qRound(paintedWidth*dpr),qRound(paintedHeight*dpr));
+        const auto actual=image.copy(area).scaled(160,90).convertToFormat(QImage::Format_RGB888);
+        const auto expected=preview->frame().scaled(160,90).convertToFormat(QImage::Format_RGB888);
+        double error=0;
+        if (picture->property("status").toInt()!=1 || actual.isNull() || expected.isNull())
+            qFatal("Native preview image was not ready for readback");
+        for(int y=0;y<90;++y)
+            for(int x=0;x<160*3;++x)
+                error+=std::abs(int(actual.constScanLine(y)[x])-int(expected.constScanLine(y)[x]));
+        error/=160*90*3;
+        if(error>22) qFatal("Native preview readback does not match the delivered image: MAE %.3f",error);
+        const QMutexLocker lock(&mutex);
+        if (frames<2) qFatal("Native preview did not present distinct playback frames");
+        return {{"measured",true},{"platform",QGuiApplication::platformName()},
+            {"visible",view->isVisible()},{"exposed",view->isExposed()},
+            {"graphicsApi",int(view->rendererInterface()->graphicsApi())},
+            {"frames",frames},{"distinctFps",(frames-1)*1e9/std::max(1.0,double(lastWall-firstWall))},
+            {"timelineRate",(lastTime-firstTime)*1e9/std::max(1.0,double(lastWall-firstWall))},
+            {"gaps",summary(gaps)},{"readbackSize",image.width()},{"readbackMae",error},
+            {"scope","native QQuickView preview image + frameSwapped, not full editor or physical scanout/audio latency"}};
+    }
+    ~Presentation() { if (view) {recording=false;view->hide();view.reset();} }
+private:
+    std::unique_ptr<QQuickView> view;
+    std::shared_ptr<PreviewStore> preview;
+    QQuickItem *picture=nullptr;
+    QElapsedTimer clock;
+    QMutex mutex;
+    std::atomic_bool recording=false;
+    quint64 serial=0,synchronizedSerial=0,lastSerial=0;
+    double currentTime=0,synchronizedTime=0,firstTime=0,lastTime=0;
+    qint64 firstWall=0,lastWall=0;
+    int frames=0;
+    std::vector<double> gaps;
+};
 // Barcode is inside the decoded picture, not read from the container timestamp.
 int identity(const QImage &image)
 {
@@ -163,8 +271,9 @@ bool verify(const QString &ffmpeg, const QString &cmake, const QString &script,
 {
     const int fps=uhd ? 60 : 30;
     const QString source=out.filePath(u"中文 长GOP-%1-%2.mp4"_s.arg(codec, uhd ? "4k60" : "sd"));
-    CHECK(run(cmake, {"-DFFMPEG="+ffmpeg, "-DOUTPUT="+source, "-DCODEC="+codec,
-        uhd ? "-DUHD=ON" : "-DUHD=OFF", "-P", script}));
+    if (!qEnvironmentVariableIsSet("ER_LONG_GOP_REUSE_FIXTURES"))
+        CHECK(run(cmake, {"-DFFMPEG="+ffmpeg, "-DOUTPUT="+source, "-DCODEC="+codec,
+            uhd ? "-DUHD=ON" : "-DUHD=OFF", "-P", script}));
     const auto probe=QDir(QFileInfo(ffmpeg).absolutePath()).filePath(
 #ifdef Q_OS_WIN
         "ffprobe.exe"
@@ -184,6 +293,7 @@ bool verify(const QString &ffmpeg, const QString &cmake, const QString &script,
     services.scrubCache=std::make_shared<QtScrubCache>(out.filePath("cache-"+codec));
     auto store=std::make_shared<PreviewStore>();
     EditorController editor(store,nullptr,services);
+    Presentation presentation(editor,store);
     CHECK(editor.setSequenceProfile(uhd?3840:640,uhd?2160:360,fps,false));
     bool proxyReady=false;
     QObject::connect(services.scrubCache.get(), &QtScrubCache::ready, &editor,
@@ -234,6 +344,18 @@ bool verify(const QString &ffmpeg, const QString &cmake, const QString &script,
     CHECK(deliveries>=2 && wrong==0 && matches(store->frame(),oracle,finalAt));
     report["burst"] = QJsonObject{{"requests",61},{"proxyDeliveries",deliveries},{"wrongPictures",wrong},
         {"releaseExactMs",timer.nsecsElapsed()/1e6}};
+    std::vector<double> releases;
+    for(int repeat=0;repeat<20;++repeat) {
+        const int at=1+(repeat*37+17)%(oracle.count-2);
+        auto old=editor.previewSource();editor.scrubTo(at/double(fps));
+        CHECK(waitFor([&]{return old!=editor.previewSource() && editor.previewIsProxy();},30000));
+        CHECK(matches(store->frame(),oracle,at));
+        old=editor.previewSource();timer.restart();editor.finishScrub();
+        CHECK(waitFor([&]{return old!=editor.previewSource() && !editor.previewIsProxy();},30000));
+        releases.push_back(timer.nsecsElapsed()/1e6);
+        CHECK(matches(store->frame(),oracle,at));
+    }
+    report["releaseExact"]=summary(releases);
     editor.setPlaybackProxiesEnabled(false);
     for(bool proxy:{false,true}) {
         editor.setPlaybackProxiesEnabled(proxy);
@@ -241,17 +363,19 @@ bool verify(const QString &ffmpeg, const QString &cmake, const QString &script,
         const auto old=editor.previewSource();
         CHECK(waitFor([&]{return editor.previewSource()!=old && !editor.previewIsProxy();}));
         int shown=0,bad=0; double first=-1,last=-1,firstWall=0,lastWall=0;
-        std::vector<double> gaps;
+        std::vector<double> gaps;int priorFrame=-1,dropped=0;
         const auto connection=QObject::connect(&editor,&EditorController::previewChanged,&editor,[&]{
             if(!editor.playing() || store->frame().isNull()) return;
             const double wall=timer.nsecsElapsed()/1e6;
             const int at=int(std::lround(editor.time()*fps));
+            if(priorFrame>=0) dropped+=std::max(0,at-priorFrame-1);
+            priorFrame=at;
             if(!matches(store->frame(),oracle,at)) ++bad;
             if(first<0) {first=editor.time();firstWall=wall;}
             if(shown) gaps.push_back(wall-lastWall);
             last=editor.time();lastWall=wall;++shown;
         });
-        timer.restart();editor.togglePlayback();
+        presentation.start();timer.restart();editor.togglePlayback();
         const bool ended=waitFor([&]{return !editor.playing();},60000);
         QObject::disconnect(connection);
         CHECK(ended && shown>5 && bad==0);
@@ -259,7 +383,8 @@ bool verify(const QString &ffmpeg, const QString &cmake, const QString &script,
             {"deliveredFps",(shown-1)*1000/std::max(1.0,lastWall-firstWall)},
             {"timelineRate",(last-first)*1000/std::max(1.0,lastWall-firstWall)},
             {"wallMs",timer.nsecsElapsed()/1e6},{"presentationGaps",summary(gaps)}, {"memory",memory()},
-            {"previewWidth",store->frame().width()},{"physicalOutputMeasured",false}};
+            {"previewWidth",store->frame().width()},{"physicalOutputMeasured",false},
+            {"skippedTimelineFrames",dropped},{"nativePresentation",presentation.stop()}};
     }
     const auto path=out.filePath(codec+".room");
     CHECK(editor.saveProject(QUrl::fromLocalFile(path)));
@@ -331,9 +456,18 @@ bool dual(const QDir &out, bool uhd, QJsonObject &report)
         CHECK(mixError<=4);
         const auto path=out.filePath(edited?"dual-edited.room":"dual.room");
         CHECK(er_project_save(project.get(),path.toUtf8().constData(),nullptr));
-        auto store=std::make_shared<PreviewStore>();EditorController editor(store);
+        EditorServices services;
+        services.scrubCache=std::make_shared<QtScrubCache>(out.filePath("cache-dual"));
+        auto store=std::make_shared<PreviewStore>();EditorController editor(store,nullptr,services);
+        Presentation presentation(editor,store);
         editor.setPlaybackProxiesEnabled(false);CHECK(editor.openProject(QUrl::fromLocalFile(path)));
         CHECK(waitFor([&]{return !store->frame().isNull();},30000));
+        CHECK(waitFor([&]{
+            for(guint i=0;i<project->assets->len;++i)
+                if(services.scrubCache->request(QString::fromUtf8(static_cast<ErAsset *>(project->assets->pdata[i])->path)).isEmpty())
+                    return false;
+            return true;
+        },120000));
         const auto valid=[&](const QImage &image,int at) {
             const int y=image.height()/4,h=image.height()/2;
             return !image.isNull() && identity(image.copy(0,y,image.width()/2,h))==at
@@ -345,22 +479,34 @@ bool dual(const QDir &out, bool uhd, QJsonObject &report)
             CHECK(waitFor([&]{return old!=editor.previewSource();},30000));
             CHECK(valid(store->frame(),at));
         }
-        int shown=0,bad=0;double first=-1,last=0,fw=0,lw=0;QElapsedTimer timer;
-        editor.seek(0.25);auto old=editor.previewSource();CHECK(waitFor([&]{return old!=editor.previewSource();},30000));
-        const auto connection=QObject::connect(&editor,&EditorController::previewChanged,&editor,[&]{
-            if(!editor.playing()) return;
-            const int at=int(std::lround(editor.time()*fps));
-            // Ignore the deliberate trim gap (1.9..2) and trailing EOF; all visible frames must match.
-            if(edited && editor.time()>=1.9 && editor.time()<2) return;
-            if(!valid(store->frame(),at)) ++bad;
-            const double wall=timer.nsecsElapsed()/1e6;
-            if(first<0){first=editor.time();fw=wall;}last=editor.time();lw=wall;++shown;
-        });
-        timer.start();editor.togglePlayback();const bool ended=waitFor([&]{return !editor.playing();},60000);
-        QObject::disconnect(connection);CHECK(ended && shown>5 && bad==0);
-        stages.append(QJsonObject{{"edited",edited},{"laneSync",syncs},{"mixMaxSampleError",mixError},
-            {"shown",shown},{"badPictures",bad},{"deliveredFps",(shown-1)*1000/std::max(1.0,lw-fw)},
-            {"timelineRate",(last-first)*1000/std::max(1.0,lw-fw)}});
+        for(bool proxy:{false,true}) {
+            editor.setPlaybackProxiesEnabled(proxy);
+            int shown=0,bad=0,proxyShown=0,priorFrame=-1,dropped=0;
+            double first=-1,last=0,fw=0,lw=0;QElapsedTimer timer;std::vector<double> gaps;
+            editor.seek(0.25);auto old=editor.previewSource();CHECK(waitFor([&]{return old!=editor.previewSource();},30000));
+            const auto connection=QObject::connect(&editor,&EditorController::previewChanged,&editor,[&]{
+                if(!editor.playing()) return;
+                const int at=int(std::lround(editor.time()*fps));
+                if(priorFrame>=0) dropped+=std::max(0,at-priorFrame-1);
+                priorFrame=at;
+                // Ignore the deliberate trim gap (1.9..2); visible layers must match.
+                if(!(edited && editor.time()>=1.9 && editor.time()<2) && !valid(store->frame(),at)) ++bad;
+                const double wall=timer.nsecsElapsed()/1e6;
+                if(first<0){first=editor.time();fw=wall;}else gaps.push_back(wall-lw);
+                last=editor.time();lw=wall;++shown;
+                proxyShown+=editor.previewIsProxy();
+            });
+            presentation.start();timer.start();editor.togglePlayback();
+            const bool ended=waitFor([&]{return !editor.playing();},60000);
+            QObject::disconnect(connection);CHECK(ended && shown>5 && bad==0);
+            CHECK(proxyShown==((proxy && uhd)?shown:0));
+            stages.append(QJsonObject{{"edited",edited},{"proxy",proxy},{"proxyFrames",proxyShown},
+                {"laneSync",syncs},{"mixMaxSampleError",mixError},
+                {"shown",shown},{"badPictures",bad},{"deliveredFps",(shown-1)*1000/std::max(1.0,lw-fw)},
+                {"timelineRate",(last-first)*1000/std::max(1.0,lw-fw)},
+                {"skippedTimelineFrames",dropped},{"presentationGaps",summary(gaps)},
+                {"nativePresentation",presentation.stop()}});
+        }
     }
     report={{"stages",stages},{"runtimePhysicalAvSyncMeasured",false}};
     return true;

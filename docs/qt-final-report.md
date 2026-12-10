@@ -4,7 +4,7 @@
 
 ## 当前结论
 
-`analyze_media`、`set_effects`、`auto_edit` 已实现并推送；Qt 公布上游 44 个 MCP 工具，额外保留 `cancel_export`。Windows 新构建和便携包默认指向 Qt，独立发行构建 **63/63 CTest、200 次启停、Qt/GTK 双包、最终 ZIP 的效果/分析/自动剪辑/真实 Whisper/更新及源码完整性检查均本地通过**。**这不是“全部 Swift 功能等价”或正式发行放行**：GitHub Actions 当前拒绝触发，干净 Windows、物理音画同步与下列功能缺口未验收；不使用历史包或旧 CI 绿灯充数。
+`analyze_media`、`set_effects`、`auto_edit` 已实现并推送；Qt 公布上游 44 个 MCP 工具，额外保留 `cancel_export`。Windows 新构建和便携包默认指向 Qt。此前 `9645c40` 独立候选的 **63/63 CTest、200 次启停、Qt/GTK 双包及最终 ZIP 功能/源码检查通过**；后续本地预览优化使用同一发行库路线，最终补丁的完整回归为 **64/64，484.31 秒**，详见 [性能补记](qt-preview-performance.md)。旧 ZIP 未重新生成，**不含新性能补丁**。**这不是“全部 Swift 功能等价”或正式发行放行**：GitHub Actions 当前拒绝触发，干净 Windows、物理音画同步与下列功能缺口未验收；不使用历史包或旧 CI 绿灯充数。
 
 ## 实现与提交
 
@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | 工程/历史 | `.room` / `.cutplay`、相对/盘符/UNC 构造夹具、Swift Foundation 互读、200 步/256 MiB 历史预算 | 真实 Swift GUI 全字段工程、真实跨卷/SMB 权限与素材历史组合 |
 | 编辑/媒体 | 联动分割修剪/移动删除、变速反向冻结、轨道、标题、音频、导出、MCP 共用工程 | 上游全部自测名称/边界并非一一移植，字体/CPU 效果与 Core Image 有差异 |
-| 长 GOP/4K | 条码帧、代理拖动、双轨切点、解码内容同步、导出回读 | 4K60 实时未达标；实际屏幕呈现/物理音频时钟不可由内容同步代替 |
+| 长 GOP/4K | 条码帧、代理拖动/播放、20 次松手 P95、双轨切点/掉帧/时间线速率、内容同步、导出回读、独立原生预览窗口交换/回读 | 4K60 双轨原片和窗口呈现仍未达标；完整编辑器/物理音频时钟不可由内容同步代替 |
 | 颜色/HDR | SDR 调色和效果；有限同画幅正常速度 HLG 硬切/覆盖，硬件能力探测 | 完整 HDR 合成、混合色彩、Log 时间线链、原生 HDR 预览、字幕/效果/变速 HDR |
 | 字幕/分析 | 外部 Whisper、改词、缓存、MCP 词级查询、真实人脸/节拍 | 自动/多语言准确度、场景索引；Windows 无 Apple 美学/utility 与 Voice Isolation |
 | MCP/Magic | 44 工具名 + `cancel_export`，HTTP/stdio、共享历史、plain auto_edit | 完整参数组合、Magic 自然语言/provider、AgentConnect、草稿预演/多游标，不宣称已迁移 |
@@ -48,23 +48,33 @@
 
 旧的 [阶段 4 报告](qt-stage4-long-gop.md) 中内容正确性与性能明确分开。历史同步最大偏差 0.094/0.063 ms 是解码内容测量，不是实际 seek → play 输出时钟认证。
 
-本次发行库重新测得 4K60 H.264 原始/代理播放约 8.83/18.44 fps，HEVC 约 7.56/15.81 fps；双轨约 3.66 fps、时间线速率 0.40–0.41 倍。H.264/HEVC 松手精确帧约 670/796 ms，画面身份与解码内容同步断言通过，**实时性能仍明确不合格**。本次指标在 `build/qt-final-release/stage4-{sd,uhd}/metrics.json`，SDL dummy/offscreen，不作硬件性能排行。
+`9645c40` 旧候选发行库曾测得 4K60 H.264 原始/代理约 8.83/18.44 fps，HEVC 约 7.56/15.81 fps；双轨约 3.66 fps、时间线速率 0.40–0.41 倍，松手精确帧约 670/796 ms。这些是旧运行，不是新补丁结果；当时指标副本保留为 `build/qt-perf-round1/historical-{sd,uhd}.json`，`stage4-*/metrics.json` 是后续测试会覆盖的工作文件。
+
+### 2026-12-10 本地预览性能补记
+
+以 `432a8a3` 为基线，本轮只本地修改并提交，不推送、不改 Actions、不建 tag/Release。MLT 在惰性解码后确认 progressive，逐行源避免无用 YUV422 往返，swscale 先缩小原生平面再转 RGB；应用纯黑背景按请求尺寸生成。隔行仍转换并去隔行，不降精确帧要求、不改播放缓冲/队列。最终补丁完整 **64/64 CTest（484.31 秒）**通过，新增 20 组 8/16-bit planar、隔行和 GDK normalizer 回归。旧 `9645c40` ZIP 未重打包，**不含本轮性能补丁**。
+
+独占串行对照里，H.264/HEVC UHD 原片 offscreen 从 8.17/8.41 提升到 25.74/28.94 fps；代理从 16.59/15.47 到 56.86/56.88 fps。原生窗口 frameSwapped 单轨约 28–30 fps，双轨原片未编辑/编辑后约 26.25/19.91 fps，仍未达实时。双轨编辑原片 offscreen 为 14.33 fps、时间线速率 0.753；全量 CTest 同路径时间线速率更低，为 0.263。松手延迟不稳定：串行 H.264 20 次 P95 261→288 ms，HEVC 246→166 ms；burst 松手仍约 675–812 ms。修复后的 **200 次播放/停止压力测试另通过（63.47 秒）**。画面内容、解码内容半帧同步（最大偏差 0.09375/0.0625 ms）及 PCM 混合（最大样本误差 1）断言通过，但不代表物理显示 scanout 或音频设备时钟验收。
+
+只读检查未确认有可用的干净 Windows VM/Sandbox：虽报告 hypervisor 已存在，未找到常见 VM 工具/默认目录；Hyper-V CIM namespace 无效，WSL 仅列出停止的 Debian/WSL2。曾见一次 `vmwp`，后续未复现，不能当作可验收 Windows 客体。未安装、启动或改变系统配置；有限路径检查也不证明机器上没有其他 VM。性能口径、串行结果与缺失验收证据见[本地性能报告](qt-preview-performance.md)。
+
+最终补丁的完整 **64/64 CTest（484.31 秒）**含重生成夹具、编辑/播放、双前端、MCP 和导出。该全套运行 UHD 单轨 H.264 原片/代理为 59.88/59.90 fps，HEVC 为 45.31/58.12 fps；双轨未编辑为 10.29/34.13 fps、编辑后为 10.58/37.38 fps，编辑后原片时间线速率仅 0.263 倍。20 次代理就绪后松手 P95 为 169.66/215.25 ms，但 burst 松手为 577.98/1316.29 ms。详见[性能报告](qt-preview-performance.md)，不把回调接近 60 fps 当作呈现通过。
 
 ## 本地发行构建和产物
 
-发行媒体：`build/windows-pipeline-hdr-deps/prefix`；应用：`build/qt-final-release`，`ER_WINDOWS_RELEASE=ON`、Qt/GTK 联合、Release 优化。FFmpeg 9.1、MLT 7.42.0（最小 SDL2 所有权补丁）、Kvazaar 2.3.2；libtiff 4.7.2 独立关闭 JBIG，避免系统 GdkPixbuf 间接引入 GPL JBIG-KIT。Qt Base `6.12.1-2`、Declarative/Translations `6.12.1-1`，实际依赖版本以包内 TSV 为准。
+发行媒体：`build/windows-pipeline-hdr-deps/prefix`；应用：`build/qt-final-release`，`ER_WINDOWS_RELEASE=ON`、Qt/GTK 联合、Release 优化。FFmpeg 9.1、MLT 7.42.0（旧 ZIP 仅 SDL2 所有权补丁；当前本地构建另含原生格式缩放补丁）、Kvazaar 2.3.2；libtiff 4.7.2 独立关闭 JBIG，避免系统 GdkPixbuf 间接引入 GPL JBIG-KIT。Qt Base `6.12.1-2`、Declarative/Translations `6.12.1-1`，实际依赖版本以包内 TSV 为准。
 
-构建已通过；完整发行 **CTest 63/63 通过（437.13 秒）**，另做 **200 次播放/停止压力测试通过（86.15 秒）**。首轮 61/63 中两个通用 MCP 夹具的工具数量断言仍为 29、未包含新增 `set_effects`，更新为 30 并明确断言 `auto_edit` 在无后台通道的夹具隐藏后重跑全量。后续提交仅调整入口脚本、发行材料、工作流和文档，未更改应用/核心源码；便携包 EXE 与本次发行构建哈希一致。日志入口：
+以下为旧 ZIP 对应构建证据：完整发行 **CTest 63/63（437.13 秒）**及 **200 次播放/停止（86.15 秒）**。首轮 61/63 中两个通用 MCP 夹具的工具数量断言仍为 29、未包含新增 `set_effects`，更新为 30 并明确断言 `auto_edit` 在无后台通道的夹具隐藏后重跑全量。直到 `432a8a3` 的后续提交仅调整入口脚本、发行材料、工作流和文档；旧包 EXE 与当时构建哈希一致，不能再与含性能补丁的当前构建混称。历史日志入口：
 
 - `build/qt-final-release-configure.log`、`build/qt-final-release-build.log`、`build/qt-final-release-ctest2.log`、`build/qt-final-release-stress200.log`；首轮 `build/qt-final-release-ctest.log` 保留失败记录。
 - `build/qt-final-media-build2.log`（FFmpeg 已重建；之后 libtiff 原站失败，由独立脚本补完）、`build/qt-final-tiff-build2.log`、`build/qt-final-mlt-build.log`。
 - Windows 默认入口新目录 `build/qt-default-entry` 未显式传前端参数，缓存为 Qt ON、GTK OFF；应用编译及原生 Windows 平台 `--smoke-test` 通过，日志 `build/qt-default-entry-build2.log`、`build/qt-default-entry-smoke2.log`；`cmake --install` 的应用与翻译落位已通过。安装目标不是完整 DLL 部署，发行仍用打包脚本。首轮误将审查用 Qt 源码解压到仓库 `build/`，Qt 递归扫描碰到上游故意无效的测试 QML 而失败；已移到批准的临时目录，打包也固定在仓库外临时目录收集通知，未更改应用 QML 或跳过扫描。
 
-最终候选按 `9645c40` 生成，位于 `build/qt-final-dist-9645c40/{qt,gtk}`；此前 `build/qt-final-dist/{qt,gtk}` 是已通过验证但不含快捷方式/封装器清单的 `a2e8f9f` 中间候选，不作为最终交付。
+此前已打包候选按 `9645c40` 生成，位于 `build/qt-final-dist-9645c40/{qt,gtk}`，不含本地后续预览优化；`build/qt-final-dist/{qt,gtk}` 是更早已验证但不含快捷方式/封装器清单的 `a2e8f9f` 中间候选。下文 ZIP 路径和哈希全部保持旧包原始身份，不是本轮新性能候选。
 
-应用 `bin/editroom_qt.exe`：6,900,694 字节，SHA-256 `523f364658751714bffe0634dc65a11cb88c151e59cbc3cb7e9898916bf57994`。源提交以包内 `BUILD-REVISION.txt` 为准；本报告最终证据补记提交只变更文档，不回写已校验 ZIP。
+旧包应用 `bin/editroom_qt.exe`：6,900,694 字节，SHA-256 `523f364658751714bffe0634dc65a11cb88c151e59cbc3cb7e9898916bf57994`。源提交以包内 `BUILD-REVISION.txt` 为准；性能补记不回写已校验 ZIP。
 
-### 最终本地产物
+### 旧候选本地产物（未含本轮性能修复）
 
 共同源码提交：`9645c40ad85237f5a1805f9e59f38c945d12df2e`。以下路径相对于仓库；汇总清单 `build/qt-final-dist-9645c40/SHA256SUMS.txt` 使用 `qt/`、`gtk/` 前缀，各前端目录也保留自己的清单。
 
