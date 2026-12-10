@@ -174,5 +174,7 @@ cp "$work/kvazaar-build/CMakeCache.txt" "$work/config/kvazaar-buildconf.txt"
     fi
 )
 
+EDITROOM_BUILD_JOBS="$jobs" bash "$script_dir/build-tiff.sh" "$work"
+cat "$work/config/tiff-source-sha256.txt" >> "$work/config/source-sha256.txt"
 EDITROOM_BUILD_JOBS="$jobs" bash "$script_dir/build-mlt.sh" "$work"
 pacman -Q >"$work/config/msys2-packages.txt"

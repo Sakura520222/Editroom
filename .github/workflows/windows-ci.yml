@@ -1,4 +1,4 @@
-name: Windows C build
+name: Windows Qt and C reference build
 
 on:
   push:
@@ -41,7 +41,7 @@ jobs:
           echo "MLT_DATA=$(cygpath -am "$PWD/build/ci-media/prefix")/share/mlt" >> "$GITHUB_ENV"
       - name: Configure and build C17
         run: |
-          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DER_BUILD_GTK=ON -DER_BUILD_QT=OFF
           cmake --build build/ci
       - name: Test editing, preview and export
         run: ctest --test-dir build/ci --no-tests=error --output-on-failure

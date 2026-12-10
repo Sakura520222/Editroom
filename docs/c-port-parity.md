@@ -6,6 +6,8 @@
 
 ## Qt 迁移进度
 
+- 本批 Windows Qt 默认入口、发行材料、实际包与 CI/干净系统未验项集中在 [终点批次报告](qt-final-report.md)。工具名称对齐及本地构建通过不代表正式放行；未勾选的 Magic、平台、完整 HDR、4K60 和发布门禁继续保留。
+
 - [x] 2026-12-10 补齐 MCP `analyze_media`、`set_effects` 和 `auto_edit`，44 个 Swift 工具名称全部对齐，保留额外 `cancel_export`。真实后台分析、效果像素、自动剪辑规划/改善、单次撤销、取消/冲突安全及实际导出进入专项回归；不代表 Magic 配方、AgentConnect、Apple Voice Isolation 或所有参数组合完全等价。见 [MCP 对比矩阵](qt-edit-parity.md)、[自动剪辑](qt-auto-edit.md)、[效果](qt-effects.md) 和 [媒体分析](qt-media-analysis.md)。
 
 - [x] 2026-12-09 撤销语义后续：Qt 导入/重定位移出剪辑历史，素材删除恢复和 redo known-ID 边界对齐 Swift；历史从 64 提升至 200，附每工程 256 MiB 保留预算，大工程会提前淘汰旧步骤。实现提交 `0d55d43` 本机 53/53 通过；该提交的 Windows Qt scrubbing 堆损坏由后续 `acfef68` 的 MLT 所有权补丁修复，后者双 job 全绿。完整边界及证据见 [撤销预算报告](qt-history-budget.md)。下文阶段 3 的库历史差异和旧整库回滚描述为历史状态，不作为当前语义。

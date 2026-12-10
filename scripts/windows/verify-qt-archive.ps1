@@ -68,7 +68,22 @@ try {
     Write-Output "运行包 SHA-256: $expected"
     $extract = Join-Path $OutputDirectory '全新解压 Editroom'
     Expand-Archive -LiteralPath $Archive -DestinationPath $extract
-    $bin = Join-Path $extract 'Editroom\bin'
+    $bundle = Join-Path $extract 'Editroom'
+    $listed = @{}
+    foreach ($line in Get-Content -LiteralPath (Join-Path $bundle 'FILE-SHA256SUMS.txt') -Encoding utf8) {
+        if ($line -notmatch '^([a-f0-9]{64}) [ *](\./.+)$') { throw '无效的包内文件校验条目。' }
+        $hash = $Matches[1]
+        $relative = $Matches[2].Substring(2)
+        $file = [IO.Path]::GetFullPath((Join-Path $bundle $relative))
+        if (-not $file.StartsWith($bundle + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+            $listed.ContainsKey($relative)) { throw '重复或越界的包内文件校验条目。' }
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { throw "包内文件 SHA-256 不匹配：$relative" }
+        $listed[$relative] = $true
+    }
+    $files = @(Get-ChildItem -LiteralPath $bundle -Recurse -File | Where-Object { $_.Name -ne 'FILE-SHA256SUMS.txt' })
+    if ($files.Count -ne $listed.Count) { throw '包内文件清单不完整。' }
+    Write-Output "包内 $($listed.Count) 个文件 SHA-256 全部一致。"
+    $bin = Join-Path $bundle 'bin'
     $app = Join-Path $bin 'editroom_qt.exe'
     if ((Get-FileHash -LiteralPath $app).Hash -ne
         (Get-FileHash -LiteralPath (Join-Path $BuildDirectory 'editroom_qt.exe')).Hash) {
@@ -90,6 +105,25 @@ try {
     $room = Join-Path $formats 'formats.room'
     if (-not (Test-Path -LiteralPath $room)) { throw '格式检查没有生成工程。' }
     Invoke-Check $app @('--smoke-test', '--smoke-playback', $room) 'window-playback'
+    # Reuse only same-build test executables in the extracted copy. Every app,
+    # Qt/plugin/media DLL and FFmpeg process still comes from the final ZIP.
+    $env:MLT_REPOSITORY = Join-Path $extract 'Editroom\lib\mlt'
+    $env:MLT_DATA = Join-Path $extract 'Editroom\share\mlt'
+    $env:MLT_PROFILES_PATH = Join-Path $env:MLT_DATA 'profiles'
+    $portrait = Join-Path $PSScriptRoot '..\..\tests\fixtures\analysis\nasa-astronaut.jpg'
+    $ffmpeg = Join-Path $bin 'ffmpeg.exe'
+    $regressions = @(
+        @{ Runner = 'editroom_qt_mcp_effects_test'; Arguments = @($ffmpeg, $app) },
+        @{ Runner = 'editroom_qt_mcp_auto_edit_test'; Arguments = @($ffmpeg, $app) },
+        @{ Runner = 'editroom_qt_media_analysis_test'; Arguments = @($ffmpeg, $portrait) },
+        @{ Runner = 'editroom_qt_mcp_analysis_test'; Arguments = @($ffmpeg, $app, $portrait) }
+    )
+    foreach ($regression in $regressions) {
+        $runner = Join-Path $bin ($regression.Runner + '.exe')
+        Copy-Item -LiteralPath (Join-Path $BuildDirectory ($regression.Runner + '.exe')) -Destination $runner
+        try { Invoke-Check $runner $regression.Arguments $regression.Runner }
+        finally { Remove-Item -LiteralPath $runner }
+    }
     if ($speech.Count -eq 3) {
         # 只在解压副本中放入本次构建的验收程序；模型和 CLI 不随发行包分发。
         $runner = Join-Path $bin 'editroom_qt_mcp_transcription_test.exe'

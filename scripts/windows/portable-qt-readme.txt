@@ -1,6 +1,6 @@
 Editroom Qt for Windows
 
-Extract the whole archive and run bin\editroom_qt.exe. Keep bin, lib and share
+Extract the whole archive and run Editroom.cmd or bin\editroom_qt.exe. Keep bin, lib and share
 together when moving the application. H.264 export uses Windows Media
 Foundation. Windows N editions require the Media Feature Pack.
 
@@ -14,4 +14,7 @@ with compatible shared builds while Editroom is closed.
 
 The LGPL FFmpeg and MLT libraries and Kvazaar are also provided as shared
 libraries. Their licenses are in licenses/ and their corresponding sources
-and build settings are in the matching sources ZIP.
+and build settings are in the matching sources ZIP. See licenses/README.md,
+RELEASE-NOTES.md and BUILD-REVISION.txt for the exact build and known limitations.
+The application is not code-signed; do not disable Windows protection to run it.
+Whisper CLI and speech models are not bundled. macOS Qt is not part of this release.

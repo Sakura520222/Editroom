@@ -11,10 +11,14 @@ media=$(realpath "$2")
 mkdir -p "$3"
 out=$(realpath "$3")
 label=$4
-frontend=${5:-gtk}
+frontend=${5:-qt}
 [[ $label =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { echo 'Invalid package label' >&2; exit 1; }
 [[ $frontend == gtk || $frontend == qt ]] || { echo 'Frontend must be gtk or qt' >&2; exit 1; }
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+if [[ -n $(git -C "$repo" status --porcelain --untracked-files=normal) ]]; then
+    echo 'Commit the application and packaging changes before creating a release archive.' >&2
+    exit 1
+fi
 prefix="$media/prefix"
 system32="$(cygpath -u "$SYSTEMROOT")/System32"
 runtime_archive="Editroom-$label-windows-x64.zip"
@@ -104,9 +108,13 @@ if [[ $frontend == qt ]]; then
     copy_binary "$app/editroom_qt.exe" "$bundle/bin/editroom_qt.exe"
     stage_qt
     test_runners+=(editroom_qt_tests editroom_qt_scrubbing_test editroom_qt_media_edit_test
-                  editroom_qt_source_preview_test editroom_qt_audio_scrub_test
-                  editroom_qt_mcp_export_test editroom_qt_mcp_images_test editroom_qt_mcp_timeline_test
-                  editroom_qt_mcp_project_test editroom_qt_mcp_edits_test)
+                   editroom_qt_source_preview_test editroom_qt_audio_scrub_test
+                   editroom_qt_mcp_export_test editroom_qt_mcp_images_test editroom_qt_mcp_timeline_test
+                   editroom_qt_mcp_project_test editroom_qt_mcp_edits_test
+                   editroom_qt_mcp_effects_test editroom_qt_media_analysis_test
+                   editroom_qt_mcp_analysis_test editroom_qt_mcp_auto_edit_test)
+    mkdir -p "$stage/fixtures"
+    cp "$repo/tests/fixtures/analysis/"{nasa-astronaut.jpg,README.md} "$stage/fixtures/"
 else
     copy_binary "$app/editroom.exe" "$bundle/bin/editroom.exe"
 fi
@@ -172,6 +180,8 @@ for ((i = 0; i < ${#queue[@]}; i++)); do
         lower=${dll,,}
         case "$lower" in
             api-ms-win-*|ext-ms-win-*) continue ;;
+            libjbig*.dll|libx264*.dll|libx265*.dll|msys-2.0.dll)
+                echo "Disallowed GPL codec or MSYS runtime import: $dll (${queue[$i]})" >&2; exit 1 ;;
             nvcuda.dll|nvencodeapi.dll|nvencodeapi64.dll|nvcuvid.dll|amfrt.dll|amfrt32.dll|amfrt64.dll)
                 echo "Unexpected GPU driver import: $dll (${queue[$i]})" >&2; exit 1 ;;
         esac
@@ -183,7 +193,7 @@ for ((i = 0; i < ${#queue[@]}; i++)); do
             copy_binary "$prefix/bin/$dll" "$bundle/bin/$dll"
         elif [[ -f $MSYSTEM_PREFIX/bin/$dll ]]; then
             case "$lower" in
-                av*.dll|swresample*.dll|swscale*.dll|libmlt*.dll|libkvazaar*.dll|libx264*.dll|libx265*.dll|msys-2.0.dll)
+                av*.dll|swresample*.dll|swscale*.dll|libmlt*.dll|libkvazaar*.dll|libtiff*.dll|libjbig*.dll|libx264*.dll|libx265*.dll|msys-2.0.dll)
                     echo "Unexpected media or MSYS runtime import: $dll (${queue[$i]})" >&2; exit 1 ;;
             esac
             copy_binary "$MSYSTEM_PREFIX/bin/$dll" "$bundle/bin/$dll"
@@ -195,12 +205,16 @@ for ((i = 0; i < ${#queue[@]}; i++)); do
 done
 
 cp "$repo/LICENSE" "$bundle/LICENSE.txt"
+cp "$repo/docs/windows-licenses.md" "$bundle/licenses/README.md"
+cp "$repo/docs/windows-release-notes.md" "$bundle/RELEASE-NOTES.md"
+git -C "$repo" rev-parse HEAD > "$bundle/BUILD-REVISION.txt"
 if [[ $frontend == qt ]]; then
     cp "$repo/Vendor/libfacedetection/LICENSE" "$bundle/licenses/libfacedetection-BSD-3-Clause.txt"
     cp "$repo/Vendor/libfacedetection/README.editroom.md" "$bundle/licenses/libfacedetection-SOURCE.md"
     mkdir -p "$sources/Vendor"
     cp -R "$repo/Vendor/libfacedetection" "$sources/Vendor/"
     cp "$repo/scripts/windows/portable-qt-readme.txt" "$bundle/README.txt"
+    cp "$repo/scripts/windows/Editroom.cmd" "$bundle/"
     cp "$repo/scripts/windows/editroom-open-with.ps1" "$bundle/"
 else
     cp "$repo/scripts/windows/portable-readme.txt" "$bundle/README.txt"
@@ -215,6 +229,7 @@ printf '%s\n' 'MLT 7.42.0 includes the Editroom local sdl2_audio frame-ownership
     'The corresponding source archive contains the original source, patch and build scripts.' \
     > "$bundle/licenses/MLT-LOCAL-CHANGES.txt"
 cp "$media"/sources/kvazaar-*/LICENSE "$bundle/licenses/Kvazaar-LICENSE.txt"
+cp "$media"/sources/tiff-*/LICENSE.md "$bundle/licenses/libtiff-LICENSE.md"
 if grep -Eq '[[:space:]]hevc_(nvenc|amf)[[:space:]]' "$media/config/ffmpeg-encoders.txt"; then
     cp "$media"/config/{AMF-LICENSE,NVCodec-Headers-NOTICES,hardware-encoder-sources,amf-headers-sha256}.txt \
         "$bundle/licenses/"
@@ -252,6 +267,8 @@ while IFS= read -r license; do
     fi
 done <<< "$license_files"
 cp "$bundle/licenses/msys2-runtime-packages.tsv" "$sources/"
+cp "$repo/docs/windows-licenses.md" "$sources/README.md"
+cp "$bundle/BUILD-REVISION.txt" "$sources/"
 
 if [[ $frontend == qt ]]; then
     for component in qt6-base qt6-declarative; do
@@ -260,6 +277,10 @@ if [[ $frontend == qt ]]; then
     done
     qt_sources="$sources/Qt-sources"
     mkdir -p "$qt_sources"
+    # Qt scans the source tree recursively: never unpack upstream QML tests there.
+    qt_notice_work=$(mktemp -d "$(cygpath -u "$TEMP")/editroom-qt-notices.XXXXXX")
+    trap 'rm -rf -- "$qt_notice_work"' EXIT
+    qt_notice_dirs=()
     qt_packages=0
     while IFS=$'\t' read -r package version licenses url; do
         [[ $package == mingw-w64-ucrt-x86_64-qt6-* ]] || continue
@@ -286,14 +307,46 @@ if [[ $frontend == qt ]]; then
             echo "Qt upstream source checksum mismatch: $filename" >&2
             exit 1
         fi
+        "$system32/tar.exe" -xOf "$native_archive" "$upstream" > "$qt_notice_work/upstream.tar.xz"
+        "$system32/tar.exe" -xf "$(cygpath -am "$qt_notice_work/upstream.tar.xz")" -C "$(cygpath -am "$qt_notice_work")"
+        directory=${upstream##*/}
+        qt_notice_dirs+=("$(cygpath -am "$qt_notice_work/${directory%.tar.xz}")")
+        if [[ $package == *-qt6-translations ]]; then
+            mkdir -p "$bundle/licenses/qt-translations"
+            cp "$qt_notice_work/${directory%.tar.xz}/licenseRule.json" \
+                "$qt_notice_work/${directory%.tar.xz}/translations/README" "$bundle/licenses/qt-translations/"
+        fi
         ((qt_packages += 1))
     done < "$bundle/licenses/msys2-runtime-packages.tsv"
     test "$qt_packages" -ge 2
     (cd "$qt_sources" && sha256sum ./*.src.tar.zst > SHA256SUMS.txt)
+    "$MSYSTEM_PREFIX/share/qt6/bin/qtattributionsscanner.exe" --output-format json \
+        -o "$(cygpath -am "$qt_notice_work/attributions.json")" "${qt_notice_dirs[@]}"
+    python "$repo/scripts/windows/qt-license-notices.py" "$qt_notice_work/attributions.json" \
+        "$bundle/licenses/qt-third-party" "${qt_notice_dirs[@]}"
 fi
+# Carry corresponding sources, not only links, for the remaining runtime packages.
+# Package-level license metadata can include unused tools; retain it verbatim.
+msys_sources="$sources/MSYS2-sources"
+mkdir -p "$msys_sources"
+while IFS=$'\t' read -r package version licenses url; do
+    [[ $package == mingw-w64-* && $package != mingw-w64-ucrt-x86_64-qt6-* ]] || continue
+    filename=${url##*/}
+    archive="$msys_sources/$filename"
+    [[ -f $archive ]] && continue
+    cached="$media/downloads/$filename"
+    if [[ ! -f $cached ]]; then
+        curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            --connect-timeout 20 --max-time 180 --output "$cached.part" "$url"
+        mv -- "$cached.part" "$cached"
+    fi
+    cp -- "$cached" "$archive"
+    "$system32/tar.exe" -tf "$(cygpath -am "$archive")" > /dev/null
+done < "$bundle/licenses/msys2-runtime-packages.tsv"
+(cd "$msys_sources" && sha256sum ./*.src.tar.zst > SHA256SUMS.txt)
 cp "$media/config/"*.txt "$sources/"
 mkdir -p "$sources/scripts/windows"
-cp "$repo/scripts/windows/"{build-media-deps.sh,build-mlt.sh,amf-headers-sha256.txt} "$sources/scripts/windows/"
+cp "$repo/scripts/windows/"{build-media-deps.sh,build-mlt.sh,build-tiff.sh,package-windows.sh,qt-license-notices.py,amf-headers-sha256.txt} "$sources/scripts/windows/"
 mkdir -p "$sources/patches"
 cp "$media/config/"*.patch "$sources/patches/"
 (cd "$sources" && sha256sum --check mlt-patches-sha256.txt)
@@ -303,6 +356,8 @@ while read -r checksum archive; do
     cp "$media/downloads/${archive#\*}" "$sources/"
 done < "$media/config/source-sha256.txt"
 (cd "$sources" && sha256sum -c source-sha256.txt)
+git -C "$repo" archive --format=zip --output="$(cygpath -am "$sources/Editroom-source.zip")" HEAD
+(cd "$sources" && sha256sum Editroom-source.zip > application-source-sha256.txt)
 
 # Run tests after copying the executable, MLT modules and DLLs into their final layout.
 # A native Windows PATH ensures the result works on a computer without MSYS2.
@@ -312,6 +367,8 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
 for runner in "${test_runners[@]}"; do
     rm -- "$bundle/bin/$runner.exe"
 done
+(cd "$bundle" && find . -type f ! -name FILE-SHA256SUMS.txt -print0 | sort -z | \
+    xargs -0 sha256sum > FILE-SHA256SUMS.txt)
 
 "$system32/tar.exe" -a -cf "$(cygpath -am "$stage/$runtime_archive")" -C "$(cygpath -am "$stage")" Editroom
 "$system32/tar.exe" -a -cf "$(cygpath -am "$stage/$source_archive")" -C "$(cygpath -am "$stage")" Media-sources

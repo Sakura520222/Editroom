@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)]
     [string]$Bundle,
     [ValidateSet('gtk', 'qt')]
-    [string]$Frontend = 'gtk'
+    [string]$Frontend = 'qt'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -104,6 +104,11 @@ if ($Frontend -eq 'qt') {
     Invoke-Verified (Join-Path $bin 'editroom_qt_mcp_timeline_test.exe') $arguments 'The bundled Qt MCP timeline controls or undo history failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_mcp_project_test.exe') $arguments 'Bundled Qt MCP media import, clip placement or project saving failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_mcp_edits_test.exe') $arguments 'Bundled Qt MCP clip editing tools failed'
+    Invoke-Verified (Join-Path $bin 'editroom_qt_mcp_effects_test.exe') $arguments 'Bundled Qt MCP effect rendering or atomic edits failed'
+    Invoke-Verified (Join-Path $bin 'editroom_qt_mcp_auto_edit_test.exe') $arguments 'Bundled Qt MCP automatic editing or cancellation failed'
+    $portrait = Join-Path (Split-Path -Parent $Bundle) 'fixtures\nasa-astronaut.jpg'
+    Invoke-Verified (Join-Path $bin 'editroom_qt_media_analysis_test.exe') @('.\ffmpeg.exe', $portrait) 'Bundled media analysis failed'
+    Invoke-Verified (Join-Path $bin 'editroom_qt_mcp_analysis_test.exe') ($arguments + @($portrait)) 'Bundled Qt MCP read-only media analysis failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_scrubbing_test.exe') @('.\ffmpeg.exe') 'The bundled Qt cache or scrub presentation failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_media_edit_test.exe') @('.\ffmpeg.exe') 'The bundled Qt media editing or relinking failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_source_preview_test.exe') @('.\ffmpeg.exe') 'The bundled source preview or timeline handoff failed'
