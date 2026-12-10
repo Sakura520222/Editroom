@@ -92,6 +92,10 @@ bash scripts/windows/package-windows.sh build/release build/windows-deps dist/gt
 
 Qt 主包解压后运行 `Editroom/Editroom.cmd` 或 `Editroom/bin/editroom_qt.exe`；GTK 基准 ZIP 保留 `Editroom/bin/editroom.exe`。默认打包目标为 Qt，显式 `gtk` 才打参考包。SDR H.264 使用 Windows Media Foundation，SDR HEVC 使用 Kvazaar。Windows N 版需要安装 Media Feature Pack 才能使用 H.264 编码。`cmake --install` 仅安装应用目标与翻译，不等于完整运行库部署，最终发行必须用打包脚本。
 
+便携包不自动修改开始菜单。可在包根 PowerShell 执行 `.\editroom-shortcut.ps1` 创建当前用户 `Editroom.lnk`，它直接指向 Qt EXE，不需管理员；用 `-Remove` 撤销，`-WhatIf` 预览。已有其他安装的同名快捷方式会被拒绝覆盖，移动便携目录前先移除旧快捷方式。此为便携方案，不提供 MSI/自动安装器。
+
+`python scripts/windows/verify-release-artifacts.py dist/qt dist/gtk` 独立验证四个最终 ZIP 的 SHA-256、CRC、文件清单、对应源码覆盖与禁入运行库；工作流在上传产物前执行。编码器全集见源码 ZIP 的 `ffmpeg-encoders.txt`，封装器全集见 `ffmpeg-muxers.txt`；程序可用导出格式仍由应用支持范围决定。
+
 打包要求工作树的应用与脚本均已提交（忽略的 `build/` 不受影响），源码 ZIP 内含该提交的应用源码和全部运行依赖源包。`ER_TEST_FIXTURE_FFMPEG` 只用于生成 GPL 编码器的长 GOP/B 帧测试夹具，不分发、不替代独立 LGPL 运行库。打包时生成文件级 `FILE-SHA256SUMS.txt`，源码中记录媒体、Qt/MSYS2 包及补丁哈希；每次发版仍需核对当时的系统依赖版本与源包。
 
 Windows 的 HLG 导出先在请求尺寸和帧率上探测 NVENC，再探测 AMF。两者使用显卡驱动提供的运行库，当作可选功能动态加载。当前验证环境可使用两条路径输出 10 位 HLG。导出会先回读并检查 Main10、位深、画幅、帧率和色彩信息，再替换目标文件。源码包附对应的固定版本接口头文件、校验值和许可证。[NVIDIA 接口头文件](https://github.com/FFmpeg/nv-codec-headers/tree/n13.0.19.0) [AMD AMF 接口头文件](https://github.com/GPUOpen-LibrariesAndSDKs/AMF/tree/v1.5.2)

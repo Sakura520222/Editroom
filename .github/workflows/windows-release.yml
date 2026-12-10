@@ -97,8 +97,8 @@ jobs:
             -DER_TEST_FIXTURE_FFMPEG="$(cygpath -am /ucrt64/bin/ffmpeg.exe)" \
             -DER_APP_VERSION="$version" -DER_UPDATE_REPOSITORY="$GITHUB_REPOSITORY"
           cmake --build build/release
-          ctest --test-dir build/release --no-tests=error --output-on-failure
-          EDITROOM_PLAY_STOP_CYCLES=200 ctest --test-dir build/release -R '^editroom_qt_scrubbing_test$' --no-tests=error --output-on-failure
+          ctest --test-dir build/release --no-tests=error --output-on-failure --output-log build/release/ctest-full.log
+          EDITROOM_PLAY_STOP_CYCLES=200 ctest --test-dir build/release -R '^editroom_qt_scrubbing_test$' --no-tests=error --output-on-failure --output-log build/release/ctest-stress200.log
       - name: Package and test without MSYS2 on PATH
         env:
           PACKAGE_LABEL: ${{ steps.version.outputs.label }}
@@ -108,6 +108,7 @@ jobs:
             bash scripts/windows/package-windows.sh build/release build/windows-deps "dist/$frontend" "$PACKAGE_LABEL" "$frontend"
             (cd "dist/$frontend" && sha256sum --check SHA256SUMS.txt)
           done
+          python scripts/windows/verify-release-artifacts.py dist/qt dist/gtk > build/release-artifacts-check.json
           mv dist/gtk/*.zip dist/qt/*.zip dist/
           cat dist/gtk/SHA256SUMS.txt dist/qt/SHA256SUMS.txt > dist/SHA256SUMS.txt
           (cd dist && sha256sum --check SHA256SUMS.txt)
@@ -133,6 +134,10 @@ jobs:
           name: windows-release-evidence
           path: |
             build/release/Testing/Temporary/LastTest.log
+            build/release/ctest-*.log
+            build/release/stage4-sd/metrics.json
+            build/release/stage4-uhd/metrics.json
+            build/release-artifacts-check.json
             build/release-archive-verification/*.log
             build/windows-deps/config/
           if-no-files-found: warn

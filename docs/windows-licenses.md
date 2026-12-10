@@ -17,6 +17,10 @@
 | NVENC / AMF 接口头文件 | 各自 MIT/BSD 类通知；无显卡驱动运行库 | `NVCodec-Headers-NOTICES.txt`、`AMF-LICENSE.txt`、`hardware-encoder-sources.txt`、固定源码与每文件哈希 |
 | GdkPixbuf、GLib、Pango、Cairo 等及 C++ 运行库 | 各自 LGPL、MIT、BSD、FTL、GCC Runtime Library Exception 等 | `msys2-runtime-packages.tsv` 精确列包版本、原始许可字段、对应源码 URL；`licenses/msys2/` 放实际通知；源码 ZIP 的 `MSYS2-sources/` 放对应源包 |
 
+MLT 上游出处为 [v7.42.0](https://github.com/mltframework/mlt/tree/v7.42.0)；只部署 `core`、`avformat`、`gdk`、`plus`、`sdl2`、`xml`。本地 `mlt-7.42.0-sdl2-audio-frame-ownership.patch` 仅在音频 consumer 将帧所有权交给视频队列后清空局部指针，避免停止时视频线程已释放帧后再次释放；它是本仓库修复，不声称已被上游合并。
+
+应用 SDR H.264 使用 `h264_mf`（系统 Media Foundation），SDR HEVC 使用 BSD 的 `libkvazaar`，HLG 受限路径动态探测 `hevc_nvenc` / `hevc_amf`；音频使用 FFmpeg AAC 或 WAV PCM。FFmpeg 的 MP4/MOV/WAV 等封装器与完整编码器清单分别在源码 ZIP 的 `ffmpeg-muxers.txt`、`ffmpeg-encoders.txt`，编译选项在 `ffmpeg-buildconf.txt`。清单中存在其他内建编码器不表示应用 UI 支持全部导出格式；本构建 `--disable-gpl --disable-version3 --disable-nonfree --disable-autodetect`，GPL H.264/HEVC 编码器不进入运行 ZIP。
+
 Qt 运行时使用 Base 的 Core、Gui、Network、Concurrent、OpenGL 等，以及 Declarative 的 Qml、Quick、Quick Controls、Layouts、Dialogs 等实际被部署的模块/插件。部署工具、Qt Tools、QML 调试插件不随应用分发。不能仅凭一个 MSYS2 包的合并许可字段认定其中每个 DLL 都是 GPL 或 LGPL；GPL 工具、文档和可选模块需与实际分发文件区分。包内保留所有适用第三方通知，不删除 LGPL/GPL 双许可中的 GPL 文本。
 
 `licenses/qt-third-party/` 从匹配 Qt 源码的 `qt_attribution.json` 收集版权、许可证文本及用途说明。该目录保留完整源码通知的超集（含未部署的平台/示例/测试/构建工具），不把这个超集误写为 Windows 应用全部依赖。

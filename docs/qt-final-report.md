@@ -14,12 +14,26 @@
 | `5ba514d` | MCP 效果、Hue/Saturation、Levels gamma、原子校验和共享渲染 | 7/7 相邻媒体回归；`build/qt-effects-neighbor-test.log` |
 | `bab1d58` | plain 自动规划/已有剪辑改善、单步提交、冲突与取消 | 专项五次通过；聚焦 MCP/分析/Whisper 13/13，`build/qt-auto-edit-repeat.log`、`build/qt-auto-edit-final-neighbors.log` |
 | `7805a7d` | 更新通用 MCP 离线工具显隐断言 | 独立发行全量 63/63 与 200 次启停通过，见下文 |
+| `415f3b5` | Windows Qt 默认入口、独立 libtiff、许可证/源码材料与发行/验收脚本 | 联合编译、默认入口原生窗口启动、第一轮双包及最终 ZIP 复验通过 |
+| `a2e8f9f` | 固定翻译文件行尾，兼容 Windows Git/MSYS2 Git 的干净工作树检查 | 第一轮四个 ZIP 与对应源码全部通过哈希/CRC 检查 |
 
 自动剪辑跟随 Swift 实际 `MagicShow.start(... recipe: .plain)`，不跟随过时的“总替换时间线”描述；无标题请求不虚构标题。细节见 [自动剪辑](qt-auto-edit.md)、[效果](qt-effects.md)、[分析](qt-media-analysis.md) 和 [工具对比矩阵](qt-edit-parity.md)。
 
 ## 功能对照清单如何阅读
 
 [完整清单](c-port-parity.md) 保留历史实测与未勾选项。本次不把下列大项统一勾选：
+
+以下是本批完成时的勾选数量，不是按功能权重计算的完成率；“Qt 迁移进度”与后续区域存在重叠，不能相加当作功能总数。
+
+| 清单区域 | 已勾选 | 未勾选 |
+| --- | ---: | ---: |
+| Qt 迁移进度 | 44 | 2 |
+| C/GTK 基准 | 10 | 0 |
+| 工程与媒体库 | 6 | 4 |
+| 编辑、时间线与播放 | 14 | 4 |
+| 画面、字幕、音频和导出 | 6 | 5 |
+| Magic 和 MCP | 0 | 5 |
+| Windows 应用与发行 | 2 | 4 |
 
 | 区域 | 当前可用与已覆盖 | 未完成/不等价边界 |
 | --- | --- | --- |
@@ -32,6 +46,8 @@
 | UI/平台/发行 | Qt 窗口、双语、标签/恢复、拖放、可选打开方式脚本、共享库便携布局 | 原生文件/颜色对话框、多屏/DPI、辅助功能、Explorer 实机、签名、生产更新信任链与干净系统 |
 
 旧的 [阶段 4 报告](qt-stage4-long-gop.md) 中内容正确性与性能明确分开。历史同步最大偏差 0.094/0.063 ms 是解码内容测量，不是实际 seek → play 输出时钟认证。
+
+本次发行库重新测得 4K60 H.264 原始/代理播放约 8.83/18.44 fps，HEVC 约 7.56/15.81 fps；双轨约 3.66 fps、时间线速率 0.40–0.41 倍。H.264/HEVC 松手精确帧约 670/796 ms，画面身份与解码内容同步断言通过，**实时性能仍明确不合格**。本次指标在 `build/qt-final-release/stage4-{sd,uhd}/metrics.json`，SDL dummy/offscreen，不作硬件性能排行。
 
 ## 本地发行构建和产物
 
@@ -71,6 +87,8 @@ bash scripts/windows/package-windows.sh build/release build/windows-deps dist/gt
 
 本批手动 `gh workflow run windows-ci.yml --ref main` 返回 **HTTP 422: Actions has been disabled for this repository**，push 也未产生本次 run。已报告协调者，未改仓库设置。以下仅是历史绿灯，不是 `70856f3` / `5ba514d` / `bab1d58` 或发行材料提交的证据：
 
+`windows-release.yml` 手动触发也返回相同 422。只读 API 同时显示 repository actions permissions `enabled=true`、两份 workflow `state=active`，因此不能推断只需打开某个 workflow 开关；owner 需检查账号/仓库/平台侧限制。没有创建 tag 或 GitHub Release。
+
 - [48328923757](https://github.com/Sakura520222/Editroom/actions/runs/48328923757)，SHA `f3a0b37165a9d6ddeb4ca83631ff8541a110da54`，Windows C/GTK 与 Qt 双 job 通过。
 
 tag `v*` 触发工作流已具备双前端构建、完整 CTest、200 次启停、便携测试、最终 ZIP 复验、源码归档、SHA-256 和 draft Release 附件；仅通过 `actionlint` 不能当作工作流运行成功。未获得本次双 job 与 Release 证据前不发布正式版；恢复 Actions 后由 owner 选择版本 tag 并运行，不能用手工上传本地 ZIP 冒充远端构建产物。
@@ -80,6 +98,7 @@ tag `v*` 触发工作流已具备双前端构建、完整 CTest、200 次启停�
 - 许可证专文：[windows-licenses.md](windows-licenses.md)；包内 `licenses/README.md`、`msys2-runtime-packages.tsv`、各许可原文。
 - 对应源码 ZIP：应用提交源码、Qt 对应上游/配方/补丁、其余 MSYS2 运行依赖源包、FFmpeg/MLT/Kvazaar/libtiff/NVENC/AMF 固定源码与配置、MLT 补丁、BSD 人脸检测器。Qt 上游 tar 与 `.SRCINFO` 核对；其他归档哈希记录本次身份，不宣称逐位重现所有依赖。
 - Qt 启动：根目录 `Editroom.cmd` → `bin/editroom_qt.exe`；命令行/MCP 可直接用 EXE。GTK 参考包保留 `bin/editroom.exe`；Swift 的 Xcode scheme、release/publish 脚本与代码未替换。
+- 开始菜单采用便携包的显式 `editroom-shortcut.ps1`，当前用户快捷方式直接指向 Qt；不自动注册、不需管理员、拒绝覆盖别的安装，`-Remove` 可撤销。临时目录的创建/幂等/冲突/WhatIf/删除测试通过，真实开始菜单/Explorer 点击仍由 owner 实测；本批不提供 MSI。
 - 运行 ZIP 附 `BUILD-REVISION.txt` 与文件级 `FILE-SHA256SUMS.txt`；同次运行/源码四个 ZIP 的 SHA-256 汇总独立保存。
 - Qt 翻译目录的 MSYS2 许可元数据与上游默认 `licenseRule.json` 不同，二者和对应源码均原样附上；owner 正式发布前必须复核，不把翻译许可差异伪装成已解决的 LGPL 结论。
 

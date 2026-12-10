@@ -215,6 +215,7 @@ if [[ $frontend == qt ]]; then
     cp -R "$repo/Vendor/libfacedetection" "$sources/Vendor/"
     cp "$repo/scripts/windows/portable-qt-readme.txt" "$bundle/README.txt"
     cp "$repo/scripts/windows/Editroom.cmd" "$bundle/"
+    cp "$repo/scripts/windows/editroom-shortcut.ps1" "$bundle/"
     cp "$repo/scripts/windows/editroom-open-with.ps1" "$bundle/"
 else
     cp "$repo/scripts/windows/portable-readme.txt" "$bundle/README.txt"
@@ -346,7 +347,7 @@ done < "$bundle/licenses/msys2-runtime-packages.tsv"
 (cd "$msys_sources" && sha256sum ./*.src.tar.zst > SHA256SUMS.txt)
 cp "$media/config/"*.txt "$sources/"
 mkdir -p "$sources/scripts/windows"
-cp "$repo/scripts/windows/"{build-media-deps.sh,build-mlt.sh,build-tiff.sh,package-windows.sh,qt-license-notices.py,amf-headers-sha256.txt} "$sources/scripts/windows/"
+cp "$repo/scripts/windows/"{build-media-deps.sh,build-mlt.sh,build-tiff.sh,package-windows.sh,qt-license-notices.py,verify-release-artifacts.py,amf-headers-sha256.txt} "$sources/scripts/windows/"
 mkdir -p "$sources/patches"
 cp "$media/config/"*.patch "$sources/patches/"
 (cd "$sources" && sha256sum --check mlt-patches-sha256.txt)
@@ -362,8 +363,9 @@ git -C "$repo" archive --format=zip --output="$(cygpath -am "$sources/Editroom-s
 # Run tests after copying the executable, MLT modules and DLLs into their final layout.
 # A native Windows PATH ensures the result works on a computer without MSYS2.
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
-    -File "$(cygpath -aw "$repo/scripts/windows/verify-portable.ps1")" \
+        -File "$(cygpath -aw "$repo/scripts/windows/verify-portable.ps1")" \
     -Bundle "$(cygpath -aw "$bundle")" -Frontend "$frontend"
+"$prefix/bin/ffmpeg.exe" -hide_banner -muxers > "$sources/ffmpeg-muxers.txt" 2>&1
 for runner in "${test_runners[@]}"; do
     rm -- "$bundle/bin/$runner.exe"
 done
