@@ -29,6 +29,16 @@ for windows_git in "${windows_gits[@]}"; do
         break
     fi
 done
+# setup-msys2's default minimal PATH omits Git for Windows. The hosted runner
+# still has the checkout executable under Program Files, as its checkout log
+# records, so check that installation before falling back to the shell Git.
+if [[ -z $checkout_git ]]; then
+    program_files=${ProgramFiles:-${PROGRAMFILES:-C:/Program Files}}
+    candidate="$(cygpath -am "$program_files")/Git/bin/git.exe"
+    if [[ -x $candidate ]]; then
+        checkout_git=$candidate
+    fi
+fi
 if [[ -z $checkout_git ]]; then
     checkout_git=$(command -v git)
 fi
