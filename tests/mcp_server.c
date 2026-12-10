@@ -177,6 +177,7 @@ static void run_http(Test *test)
     /* The offline fixture has no download or caption channels, so those stay hidden. */
     g_assert_false(has_tool(tools, "download_media"));
     g_assert_false(has_tool(tools, "set_captions"));
+    g_assert_false(has_tool(tools, "analyze_media"));
     g_assert_false(has_tool(tools, "playback"));
     g_assert_false(has_tool(tools, "history"));
 

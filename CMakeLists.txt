@@ -41,7 +41,7 @@ add_library(editroom_core STATIC
     csrc/clip_grade.c csrc/render_grade.c csrc/clip_effects.c csrc/captions.c csrc/caption_render.c
     csrc/audio_retime.c csrc/hdr_preview.c csrc/transcription_audio.c csrc/scrub_proxy.c csrc/timeline_preview.c
     csrc/scrub_audio.c csrc/audio_waveform.c csrc/audio_duck.c csrc/audio_waveform_cache.c
-    csrc/loudness.c csrc/export_audio.c csrc/source_frames.c
+    csrc/loudness.c csrc/export_audio.c csrc/source_frames.c csrc/analysis_audio.c
 )
 target_include_directories(editroom_core PUBLIC csrc)
 target_link_libraries(editroom_core PUBLIC PkgConfig::GLIB PkgConfig::JSON PkgConfig::FFMPEG
@@ -83,6 +83,17 @@ if(ER_BUILD_QT)
     find_package(Qt6 6.5 REQUIRED COMPONENTS LinguistTools)
     qt_standard_project_setup(REQUIRES 6.5)
     find_package(SDL2 2.0.4 CONFIG REQUIRED)
+    add_library(editroom_face_detector STATIC
+        Vendor/libfacedetection/src/facedetectcnn.cpp
+        Vendor/libfacedetection/src/facedetectcnn-model.cpp
+        Vendor/libfacedetection/src/facedetectcnn-data.cpp)
+    set_target_properties(editroom_face_detector PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+    include(GenerateExportHeader)
+    generate_export_header(editroom_face_detector
+        BASE_NAME facedetection
+        EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/face-detector/facedetection_export.h")
+    target_include_directories(editroom_face_detector PUBLIC
+        Vendor/libfacedetection/src "${CMAKE_CURRENT_BINARY_DIR}/face-detector")
     add_library(editroom_qt_controller STATIC
         qt/editor.cpp qt/editor.hpp qt/core.hpp qt/core_error.cpp qt/history.cpp qt/history.hpp qt/language.cpp qt/language.hpp qt/clip_properties.cpp qt/edit_commands.cpp qt/subtitles.cpp
         qt/preview.cpp qt/preview.hpp qt/mcp.cpp qt/mcp_images.cpp qt/mcp_speech.cpp qt/mcp_captions.cpp qt/mcp.hpp qt/workspace.cpp qt/workspace.hpp
@@ -92,14 +103,15 @@ if(ER_BUILD_QT)
         qt/platform_open.cpp qt/platform_open.hpp qt/scrub_cache.cpp qt/scrub_cache.hpp
         qt/media_edit.cpp qt/media_watch.cpp qt/media_watch.hpp qt/source_preview.cpp qt/source_preview.hpp
         qt/playback_preview.cpp qt/timeline_preview.cpp qt/timeline_preview.hpp qt/audio_scrub.cpp qt/audio_scrub.hpp
-        qt/audio_analysis.cpp qt/audio_analysis.hpp)
+        qt/audio_analysis.cpp qt/audio_analysis.hpp qt/media_analyzer.cpp qt/media_analyzer.hpp
+        qt/music_analysis.cpp qt/mcp_analysis.cpp)
     target_include_directories(editroom_qt_controller PUBLIC qt)
     target_compile_features(editroom_qt_controller PUBLIC cxx_std_20)
     set_target_properties(editroom_qt_controller PROPERTIES
         CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     target_compile_definitions(editroom_qt_controller PUBLIC QT_NO_KEYWORDS)
     target_link_libraries(editroom_qt_controller PUBLIC editroom_core Qt6::Quick Qt6::Concurrent Qt6::Network
-                                                  PRIVATE SDL2::SDL2)
+                                                  PRIVATE SDL2::SDL2 editroom_face_detector)
     qt_add_executable(editroom_qt qt/main.cpp)
     target_link_libraries(editroom_qt PRIVATE editroom_qt_controller Qt6::QuickControls2)
     if(ER_BUILD_4K60_DIAGNOSTIC)
@@ -181,6 +193,10 @@ if(BUILD_TESTING)
     add_test(NAME editroom_windows_update_test COMMAND editroom_windows_update_test)
     add_executable(editroom_mcp_test tests/mcp_server.c)
     target_link_libraries(editroom_mcp_test PRIVATE editroom_core)
+    add_executable(editroom_mcp_analysis_test tests/mcp_analysis.c)
+    target_link_libraries(editroom_mcp_analysis_test PRIVATE editroom_core)
+    add_test(NAME editroom_mcp_analysis_test COMMAND editroom_mcp_analysis_test)
+    set_tests_properties(editroom_mcp_analysis_test PROPERTIES TIMEOUT 15)
     if(ER_BUILD_GTK)
         add_test(NAME editroom_gtk_mcp COMMAND editroom_mcp_test $<TARGET_FILE:editroom>)
         set_tests_properties(editroom_gtk_mcp PROPERTIES TIMEOUT 30)
@@ -299,6 +315,22 @@ if(BUILD_TESTING)
     find_program(FFMPEG_PROGRAM NAMES ffmpeg)
     if(FFMPEG_PROGRAM)
         if(ER_BUILD_QT)
+            qt_add_executable(editroom_qt_media_analysis_test tests/qt_media_analysis.cpp)
+            target_link_libraries(editroom_qt_media_analysis_test PRIVATE editroom_qt_controller)
+            add_test(NAME editroom_qt_media_analysis_test COMMAND editroom_qt_media_analysis_test
+                "${FFMPEG_PROGRAM}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/analysis/nasa-astronaut.jpg")
+            qt_add_executable(editroom_qt_mcp_analysis_test tests/qt_mcp_analysis.cpp)
+            target_link_libraries(editroom_qt_mcp_analysis_test PRIVATE editroom_qt_controller)
+            add_dependencies(editroom_qt_mcp_analysis_test editroom_qt)
+            add_test(NAME editroom_qt_mcp_analysis_test COMMAND editroom_qt_mcp_analysis_test
+                "${FFMPEG_PROGRAM}" $<TARGET_FILE:editroom_qt>
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/analysis/nasa-astronaut.jpg")
+            set_tests_properties(editroom_qt_media_analysis_test editroom_qt_mcp_analysis_test PROPERTIES TIMEOUT 180
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;SDL_AUDIODRIVER=dummy")
+            if(ER_WINDOWS_RELEASE)
+                set_property(TEST editroom_qt_media_analysis_test editroom_qt_mcp_analysis_test APPEND PROPERTY ENVIRONMENT
+                    "MLT_REPOSITORY=${MLT_PREFIX}/lib/mlt" "MLT_DATA=${MLT_PREFIX}/share/mlt")
+            endif()
             add_executable(editroom_qt_long_gop_test tests/qt_long_gop.cpp)
             target_link_libraries(editroom_qt_long_gop_test PRIVATE editroom_qt_controller)
             if(WIN32)

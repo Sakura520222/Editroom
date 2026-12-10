@@ -196,6 +196,10 @@ done
 
 cp "$repo/LICENSE" "$bundle/LICENSE.txt"
 if [[ $frontend == qt ]]; then
+    cp "$repo/Vendor/libfacedetection/LICENSE" "$bundle/licenses/libfacedetection-BSD-3-Clause.txt"
+    cp "$repo/Vendor/libfacedetection/README.editroom.md" "$bundle/licenses/libfacedetection-SOURCE.md"
+    mkdir -p "$sources/Vendor"
+    cp -R "$repo/Vendor/libfacedetection" "$sources/Vendor/"
     cp "$repo/scripts/windows/portable-qt-readme.txt" "$bundle/README.txt"
     cp "$repo/scripts/windows/editroom-open-with.ps1" "$bundle/"
 else

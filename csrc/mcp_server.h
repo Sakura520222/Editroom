@@ -148,6 +148,12 @@ typedef struct {
     ErMcpImportPoll captions_poll;
     /* Releases the handle. */
     GDestroyNotify captions_free;
+    /* Read-only source analysis. The asset is borrowed only during start. */
+    gpointer (*analysis_start)(gpointer user, const ErMcpState *state, const ErAsset *asset,
+                               double moment_length, GError **error);
+    ErMcpImportPoll analysis_poll;
+    /* Cancels and releases unfinished work on timeout, disconnect or server stop. */
+    GDestroyNotify analysis_free;
 } ErMcpActions;
 
 /* Returns a new object containing the asset's MCP representation. */
@@ -159,7 +165,7 @@ guint16 er_mcp_port(const ErMcpServer *server);
 void er_mcp_stop(ErMcpServer *server);
 
 /* Run the stdio bridge before starting the UI. The Qt variant knows about
- * its editor, export, imagery, speech, import and download tools while the editor is closed. */
+ * its editor, export, imagery, analysis, speech, import and download tools while the editor is closed. */
 int er_mcp_bridge(int argc, char **argv);
 int er_mcp_bridge_for_qt(int argc, char **argv);
 

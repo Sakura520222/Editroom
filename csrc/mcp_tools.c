@@ -29,6 +29,7 @@ typedef enum {
     TOOL_IMPORT,
     TOOL_DOWNLOAD,
     TOOL_CAPTIONS,
+    TOOL_ANALYZE_MEDIA,
 } ToolKind;
 
 typedef struct {
@@ -46,6 +47,7 @@ struct ErMcpDeferred {
     ErMcpImportPoll import_poll;
     ErMcpImportPoll download_poll;
     ErMcpImportPoll captions_poll;
+    ErMcpImportPoll analysis_poll;
     char *asset_id;
     char *asset_name;
     gboolean photo;
@@ -93,6 +95,11 @@ static const McpTool tools[] = {
      "\"times\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},"
      "\"description\":\"Source seconds. Uses up to the first 12 when supplied.\"}},"
      "\"required\":[\"asset_id\"]}", TOOL_LOOK_AT_MEDIA},
+    {"analyze_media", "Analyze media", "Analyzes original media locally: tempo, beats and bar starts for audio; best source moments, brightness and detected faces for videos and photos. Analysis is cached by source identity. Optional Apple aesthetics scores are unavailable on Windows.",
+     "{\"type\":\"object\",\"properties\":{"
+     "\"asset_id\":{\"type\":\"string\",\"description\":\"An ID from list_media or the item's exact name.\"},"
+     "\"moment_length\":{\"type\":\"number\",\"default\":2,\"exclusiveMinimum\":0,\"description\":\"Length in seconds of the best visual moments.\"}},"
+     "\"required\":[\"asset_id\"]}", TOOL_ANALYZE_MEDIA},
     {"get_transcript", "Get transcript", "Returns locally recognized sentences, pauses and optional words with source-file times.",
      "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
      "\"asset_id\":{\"type\":\"string\",\"description\":\"An ID from list_media or the item's exact name.\"},"
@@ -454,6 +461,9 @@ static gboolean tool_available(const McpTool *tool, const ErMcpActions *actions,
     case TOOL_CAPTIONS:
         return actions ? actions->captions_start && actions->captions_poll && actions->captions_free
                        : (offline_features & ER_MCP_FEATURE_CAPTIONS) != 0;
+    case TOOL_ANALYZE_MEDIA:
+        return actions ? actions->analysis_start && actions->analysis_poll && actions->analysis_free
+                       : (offline_features & ER_MCP_FEATURE_ANALYSIS) != 0;
     }
     return FALSE;
 }
@@ -2458,6 +2468,45 @@ static JsonNode *poll_speech(const ErMcpDeferred *deferred, gboolean timed_out)
     return success(deferred->id, tool_result_limited(g_steal_pointer(&payload), 8u * 1024u * 1024u));
 }
 
+static JsonObject *queue_analysis(const ErMcpActions *actions, gpointer user, const ErMcpState *state,
+                                  JsonNode *id, JsonObject *args, ErMcpDeferred **deferred)
+{
+    const char *selector = er_mcp_string(args, "asset_id");
+    const ErAsset *asset = library_asset(state->project, selector);
+    if (!asset)
+        return unknown_asset(selector);
+    const double length = number(args, "moment_length", 2);
+    if (!isfinite(length) || length <= 0)
+        return tool_failure("moment_length must be a finite, positive number of seconds.");
+    if (!deferred)
+        return tool_failure("Media analysis is unavailable while other tool responses are pending.");
+    g_autoptr(GError) error = NULL;
+    gpointer job = actions->analysis_start(user, state, asset, length, &error);
+    if (!job)
+        return tool_failure(error ? error->message : "Could not start media analysis.");
+    ErMcpDeferred *reply = g_new0(ErMcpDeferred, 1);
+    reply->id = json_node_copy(id);
+    reply->job = job;
+    reply->analysis_poll = actions->analysis_poll;
+    reply->free_job = actions->analysis_free;
+    *deferred = reply;
+    return NULL;
+}
+
+static JsonNode *poll_analysis(const ErMcpDeferred *deferred, gboolean timed_out)
+{
+    g_autoptr(GError) error = NULL;
+    g_autoptr(JsonNode) payload = NULL;
+    const gboolean complete = deferred->analysis_poll(deferred->job, &payload, &error);
+    if (error)
+        return success(deferred->id, tool_failure(error->message));
+    if (!complete)
+        return timed_out ? success(deferred->id, tool_failure("The media analysis timed out.")) : NULL;
+    if (!er_mcp_object(payload))
+        return success(deferred->id, tool_failure("The media analysis returned an invalid result."));
+    return success(deferred->id, tool_result_limited(g_steal_pointer(&payload), 8u * 1024u * 1024u));
+}
+
 static JsonNode *poll_import(const ErMcpDeferred *deferred, gboolean timed_out)
 {
     g_autoptr(GError) error = NULL;
@@ -2763,6 +2812,8 @@ JsonNode *er_mcp_deferred_poll(const ErMcpActions *actions, gpointer user, const
         return poll_download(deferred, timed_out);
     if (deferred->captions_poll)
         return poll_captions(deferred, timed_out);
+    if (deferred->analysis_poll)
+        return poll_analysis(deferred, timed_out);
     ExportQuery query = {.deferred = deferred};
     actions->export_jobs(user, query_export, &query);
     if (query.result)
@@ -2792,6 +2843,8 @@ guint er_mcp_reply_timeout(JsonObject *request)
     if (g_strcmp0(name, "download_media") == 0)
         return 240;
     if (g_strcmp0(name, "set_captions") == 0)
+        return 240;
+    if (g_strcmp0(name, "analyze_media") == 0)
         return 240;
     if (g_strcmp0(name, "get_frame") == 0 || g_strcmp0(name, "look_at_media") == 0)
         return 240;
@@ -2880,6 +2933,8 @@ static JsonObject *call_tool(const ErMcpActions *actions, gpointer user, JsonNod
         return queue_download(actions, user, &state, id, args, deferred);
     if (tool->kind == TOOL_CAPTIONS)
         return queue_captions(actions, user, &state, id, args, deferred);
+    if (tool->kind == TOOL_ANALYZE_MEDIA)
+        return queue_analysis(actions, user, &state, id, args, deferred);
     if (tool->kind == TOOL_EDITOR_COMMAND)
         return run_editor_command(actions, user, &state, name, args);
     if (!state.editable) {

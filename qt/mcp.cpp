@@ -124,6 +124,8 @@ QtMcp::QtMcp(EditorController *editor)
     setEditor(editor);
     m_imagePool.setMaxThreadCount(2);
     m_imagePool.setThreadPriority(QThread::LowPriority);
+    m_analysisPool.setMaxThreadCount(2);
+    m_analysisPool.setThreadPriority(QThread::LowPriority);
     QObject::connect(&m_timer, &QTimer::timeout, &m_timer, [this] { pump(); });
 }
 
@@ -133,6 +135,7 @@ QtMcp::~QtMcp()
     m_timer.stop();
     pump();
     m_imagePool.waitForDone();
+    m_analysisPool.waitForDone();
 }
 
 bool QtMcp::start(quint16 requestedPort, QString *error)
@@ -151,7 +154,8 @@ bool QtMcp::start(quint16 requestedPort, QString *error)
                               imageStart, imagePoll, imageFree, transcriptStart, transcriptPoll, transcriptFree,
                               searchMedia, timelineCommand, importStart, importPoll, importFree,
                               downloadStart, downloadPoll, downloadFree,
-                              captionsStart, captionsPoll, captionsFree};
+                              captionsStart, captionsPoll, captionsFree,
+                              analysisStart, analysisPoll, analysisFree};
     GError *failure = nullptr;
     m_server = er_mcp_start(requestedPort, &actions, this, &failure);
     const CoreError ownedError(failure);

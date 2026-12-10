@@ -60,6 +60,10 @@ private:
                                   const ErMcpCaptionsRequest *request, GError **error);
     static gboolean captionsPoll(gpointer job, JsonNode **result, GError **error);
     static void captionsFree(gpointer job);
+    static gpointer analysisStart(gpointer self, const ErMcpState *state, const ErAsset *asset,
+                                   double momentLength, GError **error);
+    static gboolean analysisPoll(gpointer job, JsonNode **result, GError **error);
+    static void analysisFree(gpointer job);
     static gboolean timelineCommand(gpointer self, const ErMcpState *state, const ErMcpCommand *command,
                                      JsonNode **result, GError **error);
     void pump();
@@ -75,6 +79,8 @@ private:
     QByteArray m_selection;
     QSemaphore m_imageSlots{8};
     QThreadPool m_imagePool;
+    QSemaphore m_analysisSlots{8};
+    QThreadPool m_analysisPool;
     QNetworkAccessManager m_network;
 };
 

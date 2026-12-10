@@ -13,6 +13,7 @@ typedef enum {
     ER_MCP_FEATURE_IMPORT = 1 << 4,
     ER_MCP_FEATURE_DOWNLOAD = 1 << 5,
     ER_MCP_FEATURE_CAPTIONS = 1 << 6,
+    ER_MCP_FEATURE_ANALYSIS = 1 << 7,
 } ErMcpFeature;
 
 JsonObject *er_mcp_object(JsonNode *node);
