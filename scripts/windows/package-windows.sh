@@ -15,7 +15,24 @@ frontend=${5:-qt}
 [[ $label =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { echo 'Invalid package label' >&2; exit 1; }
 [[ $frontend == gtk || $frontend == qt ]] || { echo 'Frontend must be gtk or qt' >&2; exit 1; }
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
-if [[ -n $(git -C "$repo" status --porcelain --untracked-files=normal) ]]; then
+# actions/checkout uses Git for Windows, while this script runs under MSYS2.
+# Their core.autocrlf settings can differ: MSYS2 Git may report every CRLF file
+# checked out by Git for Windows as modified. Ask the checkout Git to validate
+# cleanliness so line-ending filters match the index/worktree representation.
+checkout_git=''
+mapfile -t windows_gits < <(where.exe git.exe 2>/dev/null | tr -d '\r' || true)
+for windows_git in "${windows_gits[@]}"; do
+    lower_windows_git=$(printf '%s' "$windows_git" | tr '\\' '/' | tr '[:upper:]' '[:lower:]')
+    if [[ $lower_windows_git == *'/program files/git/'* ]]; then
+        candidate=$(cygpath -am "$windows_git")
+        checkout_git=$candidate
+        break
+    fi
+done
+if [[ -z $checkout_git ]]; then
+    checkout_git=$(command -v git)
+fi
+if [[ -n $("$checkout_git" -C "$repo" status --porcelain --untracked-files=normal) ]]; then
     echo 'Commit the application and packaging changes before creating a release archive.' >&2
     exit 1
 fi
