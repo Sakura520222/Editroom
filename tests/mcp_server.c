@@ -167,17 +167,19 @@ static void run_http(Test *test)
     g_autoptr(Response) discovery = request(test->port, "POST", session, NULL, NULL, list);
     g_assert_cmpint(discovery->status, ==, 200);
     JsonArray *tools = json_object_get_array_member(result(discovery), "tools");
-    g_assert_cmpuint(json_array_get_length(tools), ==, 29);
+    g_assert_cmpuint(json_array_get_length(tools), ==, 30);
     g_assert_true(has_tool(tools, "set_sequence"));
     g_assert_true(has_tool(tools, "set_track"));
     g_assert_true(has_tool(tools, "add_clip"));
     g_assert_true(has_tool(tools, "delete_clips"));
     g_assert_true(has_tool(tools, "add_title"));
     g_assert_true(has_tool(tools, "list_looks"));
+    g_assert_true(has_tool(tools, "set_effects"));
     /* The offline fixture has no download or caption channels, so those stay hidden. */
     g_assert_false(has_tool(tools, "download_media"));
     g_assert_false(has_tool(tools, "set_captions"));
     g_assert_false(has_tool(tools, "analyze_media"));
+    g_assert_false(has_tool(tools, "auto_edit"));
     g_assert_false(has_tool(tools, "playback"));
     g_assert_false(has_tool(tools, "history"));
 
