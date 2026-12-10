@@ -1,6 +1,7 @@
 #include "mcp_tools.h"
 
 #include "captions.h"
+#include "clip_effects.h"
 #include "clip_grade.h"
 #include "clip_time.h"
 #include "media_library.h"
@@ -57,6 +58,7 @@ struct ErMcpDeferred {
 static const char *const versions[] = {"2025-06-18", "2025-03-26", "2024-11-05"};
 static const char *const tints[] = {"white", "yellow", "green", "blue", "purple", "red"};
 static const char *const asset_kinds[] = {"video", "audio", "image"};
+static const char *const hue_ranges[] = {"master", "reds", "yellows", "greens", "cyans", "blues", "magentas"};
 
 static const McpTool tools[] = {
     {"get_project", "Get project", "The active sequence, tracks, clips, markers, playhead, in/out range and captions.",
@@ -174,6 +176,15 @@ static const McpTool tools[] = {
      "{\"type\":\"object\",\"properties\":{\"asset_id\":{\"type\":\"string\",\"description\":\"An ID from list_media or the item's exact name.\"},"
      "\"notes\":{\"type\":\"string\",\"description\":\"What's in it, with times, like \\\"0-3s girl in a high chair eating noodles; 3-8s close-up, laughing at the camera, best moment 5s; bright kitchen, handheld but steady.\\\"\"}},"
      "\"required\":[\"asset_id\",\"notes\"]}", TOOL_EDIT},
+    {"set_effects", "Hue/saturation, levels, mask and green screen",
+     "Effects on video and photos: Hue/Saturation followed by Levels, after the grade. Mask also works on solids, before transform; its shadow makes picture-in-picture. Green/blue screen reveals tracks below. Give an object to add/change one, leaving other effects unchanged; {\"remove\":true} or false removes it. One call is one undo. Voice Isolation requires Apple's audio unit and is unavailable on Windows; requests fail without changing any effects.",
+     "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"clip_id\":{\"type\":\"string\"},"
+     "\"hue_saturation\":{\"anyOf\":[{\"type\":\"object\"},{\"const\":false}],\"description\":\"remove, on, range (master/reds/yellows/greens/cyans/blues/magentas; default master), hue (-180...180), saturation (-100...100), lightness (-100...100). Each range retains its values.\"},"
+     "\"levels\":{\"anyOf\":[{\"type\":\"object\"},{\"const\":false}],\"description\":\"remove, on, black (0...254), white (1...255), midtones (0...255 input position between black/white; nearer black brightens). Black/white keep the existing gamma unless midtones is supplied.\"},"
+     "\"mask\":{\"anyOf\":[{\"type\":\"object\"},{\"const\":false}],\"description\":\"remove, on, x/y (centre from the frame top left), width/height (fractions), corners (0...100), feather (0...200 points at 1080 height), shadow (0...100).\"},"
+     "\"green_screen\":{\"anyOf\":[{\"type\":\"object\"},{\"const\":false}],\"description\":\"remove, on, screen (green/blue), threshold (0...100, default 40), feather (0...100, default 10).\"},"
+     "\"voice_isolation\":{\"anyOf\":[{\"type\":\"object\"},{\"const\":false}],\"description\":\"Unavailable on Windows: returns an explicit unsupported error, not substitute denoising.\"}},"
+     "\"required\":[\"clip_id\"]}", TOOL_EDIT},
     {"set_transform", "Position, scale and zoom", "Moves and scales a video, photo or solid in the frame, for reframing (keeping a subject in a vertical crop, a picture-in-picture). With zoom, it animates over the clip between the full frame and this scale and framing: pushing in on a moment, or following the action in a screen recording. A title's place is set with set_title_style.",
      "{\"type\":\"object\",\"properties\":{\"clip_id\":{\"type\":\"string\"},"
      "\"scale\":{\"type\":\"number\",\"description\":\"1 fits the frame; 2 is twice as big (0.05...10). With zoom, how far in it goes (default 2).\"},"
@@ -571,6 +582,66 @@ static JsonObject *clip_json(const ErProject *project, const ErClip *clip)
             }
         }
     }
+    if (clip->mask.present) {
+        const ErClipMask *m = &clip->mask;
+        JsonObject *effect = json_object_new();
+        json_object_set_boolean_member(effect, "on", m->on);
+        time_number(effect, "x", m->x);
+        time_number(effect, "y", m->y);
+        time_number(effect, "width", m->width);
+        time_number(effect, "height", m->height);
+        time_number(effect, "corners", m->corners);
+        time_number(effect, "feather", m->feather);
+        time_number(effect, "shadow", m->shadow);
+        json_object_set_object_member(value, "mask", effect);
+    }
+    if (clip->hue_saturation.present) {
+        JsonObject *effect = json_object_new(), *ranges = json_object_new();
+        json_object_set_boolean_member(effect, "on", clip->hue_saturation.on);
+        for (guint i = 0; i < ER_HUE_RANGE_COUNT; i++) {
+            const ErHueShift *shift = &clip->hue_saturation.shifts[i];
+            if (!shift->present || (shift->hue == 0 && shift->saturation == 0 && shift->lightness == 0))
+                continue;
+            JsonObject *item = json_object_new();
+            json_object_set_double_member(item, "hue", shift->hue);
+            json_object_set_double_member(item, "saturation", shift->saturation);
+            json_object_set_double_member(item, "lightness", shift->lightness);
+            json_object_set_object_member(ranges, hue_ranges[i], item);
+        }
+        json_object_set_object_member(effect, "ranges", ranges);
+        json_object_set_object_member(value, "hue_saturation", effect);
+    }
+    if (clip->levels.present) {
+        const ErLevelsAdjust *lv = &clip->levels;
+        JsonObject *effect = json_object_new();
+        json_object_set_boolean_member(effect, "on", lv->on);
+        json_object_set_double_member(effect, "black", lv->black);
+        json_object_set_double_member(effect, "white", lv->white);
+        const double midpoint = lv->black + (lv->white - lv->black) * pow(0.5, lv->gamma);
+        json_object_set_double_member(effect, "midtones", round(midpoint * 10) / 10);
+        json_object_set_object_member(value, "levels", effect);
+    }
+    if (clip->chroma_key.present) {
+        const ErChromaKey *k = &clip->chroma_key;
+        JsonObject *effect = json_object_new();
+        json_object_set_boolean_member(effect, "on", k->on);
+        json_object_set_string_member(effect, "screen", k->blue ? "blue" : "green");
+        time_number(effect, "threshold", k->threshold);
+        time_number(effect, "feather", k->feather);
+        json_object_set_object_member(value, "green_screen", effect);
+    }
+    if (clip->drop_shadow.present) {
+        const ErTextShadow *s = &clip->drop_shadow;
+        JsonObject *effect = json_object_new();
+        g_autofree char *color = g_strdup_printf("#%02X%02X%02X", (guint)round(s->color.r * 255),
+                                                (guint)round(s->color.g * 255), (guint)round(s->color.b * 255));
+        json_object_set_boolean_member(effect, "on", s->on);
+        json_object_set_string_member(effect, "color", color);
+        time_number(effect, "opacity", s->opacity);
+        time_number(effect, "blur", s->blur);
+        time_number(effect, "distance", s->distance);
+        json_object_set_object_member(value, "drop_shadow", effect);
+    }
     return value;
 }
 
@@ -740,7 +811,7 @@ static gboolean valid_arguments(const McpTool *tool, JsonObject *arguments)
         JsonObject *field = er_mcp_object(json_object_get_member(properties, key));
         const char *type = er_mcp_string(field, "type");
         if (!type) {
-            if (!boolean(schema, "additionalProperties", TRUE))
+            if (!field && !boolean(schema, "additionalProperties", TRUE))
                 return FALSE;
             continue;
         }
@@ -789,6 +860,167 @@ static gboolean tool_error(GError **error, const char *message)
 {
     g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, message);
     return FALSE;
+}
+
+/* Nested effect fields are checked before any mutation, including false-as-remove. */
+static gboolean effect_arg(JsonObject *args, const char *name, const char *numbers,
+                            const char *string_key, JsonObject **object, gboolean *remove, GError **error)
+{
+    JsonNode *node = json_object_get_member(args, name);
+    *object = er_mcp_object(node);
+    *remove = node && json_node_get_value_type(node) == G_TYPE_BOOLEAN && !json_node_get_boolean(node);
+    if (!node || *remove)
+        return TRUE;
+    if (!*object)
+        return tool_error(error, "An effect must be an object, or false to remove it.");
+    JsonObjectIter iter;
+    const char *key;
+    JsonNode *field;
+    json_object_iter_init(&iter, *object);
+    while (json_object_iter_next(&iter, &key, &field)) {
+        if (g_str_equal(key, "remove") || g_str_equal(key, "on")) {
+            if (json_node_get_value_type(field) != G_TYPE_BOOLEAN)
+                return tool_error(error, "Effect on/remove must be booleans.");
+        } else if (g_strcmp0(key, string_key) == 0) {
+            if (json_node_get_value_type(field) != G_TYPE_STRING)
+                return tool_error(error, "Effect range/screen must be strings.");
+        } else {
+            g_autofree char *token = g_strdup_printf("|%s|", key);
+            if (!strstr(numbers, token) || !numeric(field) || !isfinite(json_node_get_double(field)))
+                return tool_error(error, "Unknown effect field or a non-finite/non-numeric effect value.");
+        }
+    }
+    *remove = boolean(*object, "remove", FALSE);
+    return TRUE;
+}
+
+static JsonNode *edit_effects(ErProject *project, const ErClip *clip, JsonObject *args,
+                              gboolean *changed, GError **error)
+{
+    if (json_object_has_member(args, "voice_isolation")) {
+        tool_error(error, "Voice Isolation requires Apple's audio unit and is not supported on Windows. "
+                          "No effects were changed; ordinary denoising is not an equivalent replacement.");
+        return NULL;
+    }
+    const ErTrack *track = er_project_track(project, clip->track_id);
+    if (track->kind == ER_AUDIO || clip->kind == ER_CLIP_TEXT) {
+        tool_error(error, clip->kind == ER_CLIP_TEXT
+            ? "Titles have their own outline and shadow: set_title_style."
+            : "Sound takes voice_isolation; the other effects are for pictures.");
+        return NULL;
+    }
+    static const char *const names[] = {"mask", "green_screen", "hue_saturation", "levels"};
+    static const char *const numbers[] = {"|x|y|width|height|corners|feather|shadow|",
+        "|threshold|feather|", "|hue|saturation|lightness|", "|black|white|midtones|"};
+    static const char *const strings[] = {NULL, "screen", "range", NULL};
+    JsonObject *effects[4] = {0};
+    gboolean remove[4] = {0}, supplied = FALSE;
+    for (guint i = 0; i < G_N_ELEMENTS(names); i++) {
+        supplied |= json_object_has_member(args, names[i]);
+        if (!effect_arg(args, names[i], numbers[i], strings[i], &effects[i], &remove[i], error))
+            return NULL;
+    }
+    if (!supplied) {
+        tool_error(error, "Give hue_saturation, levels, mask or green_screen.");
+        return NULL;
+    }
+    ErClip next = *clip;
+    JsonObject *o = effects[0];
+    if (remove[0]) {
+        next.mask = (ErClipMask){0};
+    } else if (o) {
+        ErClipMask *m = &next.mask;
+        if (!m->present)
+            *m = er_clip_mask_default();
+        m->on = boolean(o, "on", TRUE);
+        m->x = CLAMP(number(o, "x", m->x), -1, 2);
+        m->y = CLAMP(number(o, "y", m->y), -1, 2);
+        m->width = CLAMP(number(o, "width", m->width), 0.02, 2);
+        m->height = CLAMP(number(o, "height", m->height), 0.02, 2);
+        m->corners = CLAMP(number(o, "corners", m->corners), 0, 100);
+        m->feather = CLAMP(number(o, "feather", m->feather), 0, 200);
+        m->shadow = CLAMP(number(o, "shadow", m->shadow), 0, 100);
+    }
+    o = effects[1];
+    if (remove[1]) {
+        next.chroma_key = (ErChromaKey){0};
+    } else if (o) {
+        if (clip->kind == ER_CLIP_SOLID) {
+            tool_error(error, "A solid has no screen to take out.");
+            return NULL;
+        }
+        ErChromaKey *k = &next.chroma_key;
+        if (!k->present)
+            *k = er_chroma_key_default();
+        k->on = boolean(o, "on", TRUE);
+        if (er_mcp_string(o, "screen"))
+            k->blue = g_str_equal(er_mcp_string(o, "screen"), "blue");
+        k->threshold = CLAMP(number(o, "threshold", k->threshold), 0, 100);
+        k->feather = CLAMP(number(o, "feather", k->feather), 0, 100);
+    }
+    o = effects[2];
+    if (remove[2]) {
+        next.hue_saturation = (ErHueSaturation){0};
+    } else if (o) {
+        if (clip->kind != ER_CLIP_MEDIA) {
+            tool_error(error, "Hue/Saturation is for video and photos.");
+            return NULL;
+        }
+        ErHueSaturation *hs = &next.hue_saturation;
+        hs->present = TRUE;
+        hs->on = boolean(o, "on", TRUE);
+        guint range = ER_HUE_MASTER;
+        const char *given = er_mcp_string(o, "range");
+        for (guint i = 0; given && i < G_N_ELEMENTS(hue_ranges); i++)
+            if (g_ascii_strcasecmp(given, hue_ranges[i]) == 0)
+                range = i;
+        ErHueShift *shift = &hs->shifts[range];
+        shift->hue = CLAMP(number(o, "hue", shift->hue), -180, 180);
+        shift->saturation = CLAMP(number(o, "saturation", shift->saturation), -100, 100);
+        shift->lightness = CLAMP(number(o, "lightness", shift->lightness), -100, 100);
+        shift->present = shift->hue != 0 || shift->saturation != 0 || shift->lightness != 0;
+    }
+    o = effects[3];
+    if (remove[3]) {
+        next.levels = (ErLevelsAdjust){0};
+    } else if (o) {
+        if (clip->kind != ER_CLIP_MEDIA) {
+            tool_error(error, "Levels is for video and photos.");
+            return NULL;
+        }
+        ErLevelsAdjust *lv = &next.levels;
+        if (!lv->present)
+            *lv = (ErLevelsAdjust){.present = TRUE, .on = TRUE, .white = 255, .gamma = 1};
+        lv->on = boolean(o, "on", TRUE);
+        lv->black = CLAMP(number(o, "black", lv->black), 0, 254);
+        lv->white = CLAMP(number(o, "white", lv->white), 1, 255);
+        if (lv->white < lv->black && json_object_has_member(o, "midtones")) {
+            tool_error(error, "Levels midtones needs ordered black/white points; no effects were changed.");
+            return NULL;
+        }
+        if (lv->white <= lv->black)
+            lv->white = MIN(255, lv->black + 1);
+        if (json_object_has_member(o, "midtones")) {
+            const double gap = MIN(2, (lv->white - lv->black) / 4);
+            const double midpoint = CLAMP(number(o, "midtones", 127.5), lv->black + gap, lv->white - gap);
+            const double u = (midpoint - lv->black) / MAX(lv->white - lv->black, 1e-6);
+            lv->gamma = fabs(midpoint - (lv->black + lv->white) / 2) <= 0.5 ? 1
+                : CLAMP(log(u) / log(0.5), 0.01, 9.99);
+        }
+    }
+    if (!er_clip_effects_valid(&next, track->kind)) {
+        tool_error(error, "Invalid effect parameters; no effects were changed.");
+        return NULL;
+    }
+    *changed = er_project_set_mask(project, clip->id, &next.mask, NULL);
+    *changed |= er_project_set_chroma_key(project, clip->id, &next.chroma_key, NULL);
+    if (clip->kind == ER_CLIP_MEDIA) {
+        *changed |= er_project_set_hue_saturation(project, clip->id, &next.hue_saturation, NULL);
+        *changed |= er_project_set_levels(project, clip->id, &next.levels, NULL);
+    }
+    JsonArray *result = json_array_new();
+    json_array_add_object_element(result, clip_json(project, clip));
+    return take_array(result);
 }
 
 static gboolean same_point(double first, double second)
@@ -1255,7 +1487,8 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
         g_str_equal(name, "reverse_clip") || g_str_equal(name, "freeze_frame") ||
         g_str_equal(name, "set_audio") || g_str_equal(name, "set_transition") ||
         g_str_equal(name, "set_title_style") || g_str_equal(name, "set_solid_color") ||
-        g_str_equal(name, "set_speed_ramp") || g_str_equal(name, "set_transform")) {
+        g_str_equal(name, "set_speed_ramp") || g_str_equal(name, "set_transform") ||
+        g_str_equal(name, "set_effects")) {
         if (!edit_clip) {
             g_autofree char *message = g_strdup_printf("No clip with id %s. get_project has them.",
                                                        er_mcp_string(args, "clip_id") ? er_mcp_string(args, "clip_id") : "");
@@ -1984,6 +2217,8 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
         json_object_set_string_member(result, "note", message);
         return take_object(result);
     }
+    if (g_str_equal(name, "set_effects"))
+        return edit_effects(project, edit_clip, args, changed, error);
     if (g_str_equal(name, "set_transform")) {
         if (edit_clip->kind == ER_CLIP_TEXT) {
             tool_error(error, "Titles are placed with set_title_style.");

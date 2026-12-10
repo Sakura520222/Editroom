@@ -1,6 +1,7 @@
 #include "media.h"
 #include "project.h"
 #include "track_edit.h"
+#include "clip_grade.h"
 
 #include <glib/gstdio.h>
 #include <libavformat/avformat.h>
@@ -744,6 +745,11 @@ static gboolean check_visual_effects(const char *ffmpeg, const char *directory)
         ErChromaKey key = er_chroma_key_default();
         key.blue = i != 0;
         CHECK(er_project_set_chroma_key(project, keyed->id, &key, &error));
+        const ErHueSaturation hue = {.present = TRUE, .on = TRUE,
+            .shifts = {[ER_HUE_REDS] = {.present = TRUE, .hue = 120}}};
+        CHECK(er_project_set_hue_saturation(project, keyed->id, &hue, &error));
+        const ErLevelsAdjust levels = {.present = TRUE, .on = TRUE, .white = 255, .gamma = 2};
+        CHECK(er_project_set_levels(project, keyed->id, &levels, &error));
     }
 
     ErClipMask mask = er_clip_mask_default();
@@ -805,8 +811,8 @@ static gboolean check_visual_effects(const char *ffmpeg, const char *directory)
     CHECK(loaded && loaded->mask.present && loaded->mask.shadow == 100 && loaded->drop_shadow.present);
     CHECK(loaded->drop_shadow.color.b == 0.8 && loaded->drop_shadow.distance == 60);
     const EffectProbe probes[] = {
-        {15, 16, 25, 3}, {15, 85, 25, 2}, {15, 50, 50, 0},
-        {45, 16, 25, 1}, {45, 85, 25, 3}, {45, 50, 50, 0},
+        {15, 16, 25, 3}, {15, 85, 25, 2}, {15, 50, 50, 1},
+        {45, 16, 25, 1}, {45, 85, 25, 3}, {45, 50, 50, 1},
         {75, 50, 20, 0}, {75, 70, 50, 3}, {75, 50, 50, 0},
         {105, 50, 20, 3}, {105, 70, 50, 0}, {105, 50, 50, 3},
         {135, 65, 35, 0}, {135, 65, 55, 2}, {135, 50, 75, 3},
@@ -849,6 +855,144 @@ static gboolean check_visual_effects(const char *ffmpeg, const char *directory)
     return TRUE;
 }
 
+static gboolean check_adjustments(const char *ffmpeg, const char *directory)
+{
+    /* Swift SelfTest's HSL/lightness and 32³ Levels cases, using a lossless
+     * input image and the actual MLT graph rather than a second copy of HSL. */
+    const guint8 colors[][3] = {{204, 76, 51}, {229, 25, 25}, {25, 51, 229},
+        {51, 51, 51}, {204, 204, 204}, {128, 128, 128}, {64, 128, 0}};
+    g_autoptr(GError) error = NULL;
+    g_autofree char *source = g_build_filename(directory, "色彩测试.ppm", NULL);
+    g_autoptr(GString) ppm = g_string_new("P6\n160 90\n255\n");
+    for (int y = 0; y < HEIGHT; y++)
+        for (int x = 0; x < WIDTH; x++)
+            g_string_append_len(ppm, (const char *)colors[MIN((guint)x / 22, G_N_ELEMENTS(colors) - 1)], 3);
+    CHECK(g_file_set_contents(source, ppm->str, ppm->len, &error));
+    g_autoptr(ErProject) project = er_project_new();
+    project->width = WIDTH;
+    project->height = HEIGHT;
+    project->fps = FPS;
+    g_autoptr(ErAsset) input = er_media_probe(source, &error);
+    CHECK(input != NULL);
+    const ErAsset *asset = er_project_add_asset(project, input, &error);
+    CHECK(asset != NULL);
+    const ErClip *clip = er_project_place(project, asset->id,
+        ((ErTrack *)project->video_tracks->pdata[0])->id, NULL, 0, &error);
+    CHECK(clip != NULL);
+    CHECK(er_project_trim(project, clip->id, 0, 0.5, &error));
+    const ErHueSaturation reds = {.present = TRUE, .on = TRUE,
+        .shifts = {[ER_HUE_REDS] = {.present = TRUE, .hue = 120}}};
+    CHECK(er_project_set_hue_saturation(project, clip->id, &reds, &error));
+    g_autoptr(ErMedia) hue_media = er_media_new(project, &error);
+    CHECK(hue_media != NULL);
+    int width, height;
+    g_autoptr(GBytes) hue_frame = er_media_seek(hue_media, 0.25, WIDTH, HEIGHT, &width, &height, &error);
+    CHECK(hue_frame && width == WIDTH && height == HEIGHT);
+    const guint8 *pixels = g_bytes_get_data(hue_frame, NULL);
+    const guint8 *turned = pixels + ((HEIGHT / 2) * WIDTH + 33) * 4;
+    const guint8 *blue = pixels + ((HEIGHT / 2) * WIDTH + 55) * 4;
+    CHECK(turned[1] > 200 && turned[0] < 45 && turned[2] < 45);
+    CHECK(ABS(blue[0] - 25) < 5 && ABS(blue[1] - 51) < 5 && ABS(blue[2] - 229) < 5);
+
+    ErHueSaturation grey = {.present = TRUE, .on = TRUE,
+        .shifts = {[ER_HUE_MASTER] = {.present = TRUE, .saturation = -100}}};
+    CHECK(er_project_set_hue_saturation(project, clip->id, &grey, &error));
+    g_autoptr(ErMedia) grey_media = er_media_new(project, &error);
+    g_autoptr(GBytes) grey_frame = grey_media ? er_media_seek(grey_media, 0.25, WIDTH, HEIGHT, &width, &height, &error) : NULL;
+    CHECK(grey_frame != NULL);
+    pixels = g_bytes_get_data(grey_frame, NULL);
+    const guint8 *desaturated = pixels + ((HEIGHT / 2) * WIDTH + 11) * 4;
+    CHECK(ABS(desaturated[0] - desaturated[1]) < 2 && ABS(desaturated[1] - desaturated[2]) < 2);
+    CHECK(ABS(desaturated[0] - 127) < 5); /* HSL lightness, not Rec.709 luma. */
+
+    grey = (ErHueSaturation){.present = TRUE, .on = TRUE, .shifts = {
+        [ER_HUE_YELLOWS] = {.present = TRUE, .saturation = -100},
+        [ER_HUE_GREENS] = {.present = TRUE, .saturation = -100}}};
+    CHECK(er_project_set_hue_saturation(project, clip->id, &grey, &error));
+    g_autoptr(ErMedia) overlap_media = er_media_new(project, &error);
+    g_autoptr(GBytes) overlap_frame = overlap_media ? er_media_seek(overlap_media, 0.25, WIDTH, HEIGHT,
+        &width, &height, &error) : NULL;
+    CHECK(overlap_frame != NULL);
+    pixels = g_bytes_get_data(overlap_frame, NULL);
+    const guint8 *overlap = pixels + ((HEIGHT / 2) * WIDTH + 143) * 4;
+    CHECK(ABS(overlap[0] - overlap[1]) < 3 && ABS(overlap[1] - overlap[2]) < 3);
+    CHECK(ABS(overlap[0] - 64) < 5); /* Half of Yellows + half of Greens is full desaturation. */
+    CHECK(er_project_set_hue_saturation(project, clip->id, NULL, &error));
+    ErLevelsAdjust levels = {.present = TRUE, .on = TRUE, .black = 64, .white = 191, .gamma = 1};
+    CHECK(er_project_set_levels(project, clip->id, &levels, &error));
+    for (int pass = 0; pass < 3; pass++) {
+        levels.gamma = pass == 0 ? 1 : pass == 1 ? 2 : 0.5;
+        if (pass)
+            CHECK(er_project_set_levels(project, clip->id, &levels, &error));
+        g_autoptr(ErMedia) graph = er_media_new(project, &error);
+        CHECK(graph != NULL);
+        g_autoptr(GBytes) bytes = er_media_seek(graph, 0.25, WIDTH, HEIGHT, &width, &height, &error);
+        CHECK(bytes != NULL);
+        pixels = g_bytes_get_data(bytes, NULL);
+        const guint8 *dark = pixels + ((HEIGHT / 2) * WIDTH + 77) * 4;
+        const guint8 *light = pixels + ((HEIGHT / 2) * WIDTH + 99) * 4;
+        const guint8 *middle = pixels + ((HEIGHT / 2) * WIDTH + 121) * 4;
+        CHECK(dark[0] < 5 && light[0] > 250);
+        const double expected = pow((128.0 - 64) / (191 - 64), 1 / levels.gamma) * 255;
+        CHECK(fabs(middle[0] - expected) < 5 && ABS(middle[0] - middle[1]) < 3 && middle[3] == 255);
+    }
+    g_autofree char *room = g_build_filename(directory, "色阶.room", NULL);
+    CHECK(er_project_save(project, room, &error));
+    g_autoptr(ErProject) reopened = er_project_load(room, &error);
+    CHECK(reopened != NULL);
+    const ErClip *loaded = er_project_clip(reopened, clip->id);
+    CHECK(loaded && loaded->levels.present && loaded->levels.gamma == 0.5);
+    CHECK(!loaded->hue_saturation.present);
+
+    /* Grade must run before Levels: exposure and gamma/black-point do not
+     * commute. Derive the grade with its public LUT and assert Levels last. */
+    ErColorGrade grade = er_color_grade_default();
+    grade.exposure = 0.7;
+    CHECK(er_project_set_grade(project, clip->id, &grade, &error));
+    levels.black = 20;
+    levels.white = 230;
+    levels.gamma = 2;
+    CHECK(er_project_set_levels(project, clip->id, &levels, &error));
+    g_autoptr(ErGradeLut) grade_lut = er_grade_bake(&grade, NULL);
+    CHECK(grade_lut != NULL);
+    guint8 graded[] = {128, 128, 128, 255};
+    er_grade_apply_rgba(grade_lut, graded, 1);
+    const double after_grade = pow(CLAMP((graded[0] - 20.0) / 210, 0, 1), 0.5) * 255;
+    g_autoptr(ErMedia) stacked = er_media_new(project, &error);
+    CHECK(stacked != NULL);
+    g_autoptr(GBytes) stacked_frame = er_media_seek(stacked, 0.25, WIDTH, HEIGHT, &width, &height, &error);
+    CHECK(stacked_frame != NULL);
+    pixels = g_bytes_get_data(stacked_frame, NULL);
+    CHECK(fabs(pixels[((HEIGHT / 2) * WIDTH + 121) * 4] - after_grade) < 5);
+
+    /* Disabled and neutral adjustments retain their model but do not alter
+     * pixels (including when an adjacent grade is still enabled). */
+    levels.on = FALSE;
+    CHECK(er_project_set_levels(project, clip->id, &levels, &error));
+    g_autoptr(ErMedia) disabled = er_media_new(project, &error);
+    g_autoptr(GBytes) disabled_frame = disabled ? er_media_seek(disabled, 0.25, WIDTH, HEIGHT,
+        &width, &height, &error) : NULL;
+    CHECK(disabled_frame != NULL);
+    pixels = g_bytes_get_data(disabled_frame, NULL);
+    CHECK(ABS(pixels[((HEIGHT / 2) * WIDTH + 121) * 4] - graded[0]) < 3);
+    levels = (ErLevelsAdjust){.present = TRUE, .on = TRUE, .white = 255, .gamma = 1.004};
+    CHECK(er_project_set_levels(project, clip->id, &levels, &error));
+    grey = (ErHueSaturation){.present = TRUE, .on = TRUE};
+    CHECK(er_project_set_hue_saturation(project, clip->id, &grey, &error));
+    g_autoptr(ErMedia) neutral = er_media_new(project, &error);
+    g_autoptr(GBytes) neutral_frame = neutral ? er_media_seek(neutral, 0.25, WIDTH, HEIGHT,
+        &width, &height, &error) : NULL;
+    CHECK(neutral_frame != NULL);
+    CHECK(g_bytes_equal(disabled_frame, neutral_frame));
+    g_clear_pointer(&hue_media, er_media_free);
+    g_clear_pointer(&grey_media, er_media_free);
+    g_clear_pointer(&overlap_media, er_media_free);
+    g_unlink(room);
+    g_unlink(source);
+    (void)ffmpeg;
+    return TRUE;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -867,7 +1011,7 @@ int main(int argc, char **argv)
     }
     gboolean success = check_render(argv[1], directory) && check_generated(argv[1], directory) &&
                        check_transitions(argv[1], directory) && check_transforms(argv[1], directory) &&
-                       check_visual_effects(argv[1], directory);
+                        check_visual_effects(argv[1], directory) && check_adjustments(argv[1], directory);
     if (!success)
         g_printerr("%s\n", error ? error->message : "render check failed");
     g_unlink(fixture);

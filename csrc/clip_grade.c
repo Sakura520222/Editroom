@@ -389,6 +389,24 @@ static ErGradeLut *new_lut(guint size)
     return lut;
 }
 
+ErGradeLut *er_grade_lut_generate(guint size, ErGradeLutTransform transform, gconstpointer data)
+{
+    g_return_val_if_fail(size >= 2 && size <= 256 && transform, NULL);
+    ErGradeLut *lut = new_lut(size);
+    if (!lut)
+        return NULL;
+    float *values = lut->values;
+    for (guint b = 0; b < size; b++)
+        for (guint g = 0; g < size; g++)
+            for (guint r = 0; r < size; r++) {
+                double rgb[] = {r / (double)(size - 1), g / (double)(size - 1), b / (double)(size - 1)};
+                transform(rgb, data);
+                for (guint c = 0; c < 3; c++)
+                    *values++ = (float)unit(rgb[c]);
+            }
+    return lut;
+}
+
 void er_grade_lut_free(ErGradeLut *lut)
 {
     if (lut) {

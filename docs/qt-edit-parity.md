@@ -13,7 +13,8 @@
 | 未验 | Swift 自测 `TRACKS`、`OVERWRITE LINKS`、`RANGE`、`STICKY EDGE`、`STICKY`、`RIPPLE TRIM`、`GAPS+PASTE` 等完整等价移植 | 当前有专项回归，不等于这些命名用例已逐条运行 |
 | 未验 | 系统文件对话框、Explorer/Finder/Dock、回收站、真实跨卷/SMB、安全书签、promised files | 需平台/交互及真实环境证据 |
 | 未验 | 多流音频选择/全部流展开、完整撤销库行为、连续拖动合并与 200 步历史 | 需明确与 Swift 行为的差异和产品决定 |
-| 未实现 | MCP `analyze_media`、`auto_edit`、`set_effects` | Qt 运行时未公布；分析/自动剪辑及整套效果契约不能按 UI 有局部效果推断 |
+| 已补齐 | MCP `analyze_media`、`set_effects` | 2026-12-10 补真实后台分析及效果渲染回归，见 [分析说明](qt-media-analysis.md) 与 [效果说明](qt-effects.md)；不以 UI 局部效果推断 MCP 覆盖 |
+| 未实现 | MCP `auto_edit` | 自动剪辑规划、现有剪辑改善和取消安全仍需独立验收 |
 | 未实现 | Magic 草稿/预演、完整场景索引、提供方/AgentConnect 平台集成 | 后续阶段，不在本轮凭剪辑冒烟勾选 |
 
 ## 新增媒体链与 Swift 锚点
@@ -40,13 +41,13 @@
 
 - **素材库历史**：Swift `EditorModel.importFiles` 直接追加素材，`undo/redo` 保留当前库和重定位；Qt `importFinished` 提交整份工程快照，`restore` 替换所有状态。新增测试明确刻画“导入 → 撤销库为空 → 重做恢复”，并打印 `KNOWN DIFFERENCE`，这不是 Swift 对齐通过；现有 `qt_media_edit` 还依赖重定位可撤销。需 owner 决定跟随 Swift 的库独立历史，还是保留 Qt 现行产品行为，涉及导入、重定位、目录监测和删除恢复，不在本轮擅改。
 - **历史深度**：Swift `mutate` 上限 200；Qt `commit` 为 64。当前六步链通过，不宣称深度等价；统一上限/内存预算待决定。
-- **工具入口与 UI 不是同一覆盖面**：Qt UI 存在局部遮罩/绿幕不代表已有 MCP `set_effects`；缺失三个工具仍保留未实现。
+- **工具入口与 UI 不是同一覆盖面**：阶段 3 当时缺三个工具；2026-12-10 已实现并实测 `analyze_media` 和 `set_effects`，剩余 `auto_edit` 仍单列，不因 UI 功能存在而勾选。
 
 owner 可分别决定两件事：（1）跟随 Swift，把素材库从剪辑历史中解耦，或明确接受 Qt 的完整快照行为；前者会改变“撤销导入/重定位”和异步目录发现后的恢复，需要联动现有测试，后者意味着撤销旧剪辑可能恢复旧库状态，不应继续称完全等价。（2）将上限统一为 200，或保留 64 并接受较早编辑不可撤销；提高上限需评估大工程快照内存，不改变文件格式。两项本轮均**挂起待决策**，没有业务修复或 Swift 基准改动；确定性六步剪辑事务和失败回滚已通过，但不抵消这些差异。
 
 ## MCP 清单与覆盖
 
-新测试从 `MCPTools.swift` 的 `tool("...")` 读取 44 个声明，并与真实 Qt HTTP `tools/list` 比较：缺 `analyze_media`、`auto_edit`、`set_effects`；额外 `cancel_export`。名字/数量发生变化即失败，防止缺口清单过时。
+新测试从 `MCPTools.swift` 的 `tool("...")` 读取 44 个声明，并与真实 Qt HTTP `tools/list` 比较：截至 2026-12-10 仅缺 `auto_edit`；额外 `cancel_export`。名字/数量发生变化即失败，防止缺口清单过时。
 
 | 工具 | 本轮执行的 CTest |
 | --- | --- |
@@ -58,6 +59,8 @@ owner 可分别决定两件事：（1）跟随 Swift，把素材库从剪辑历�
 | `set_track`、`set_sequence`、`playback`、`history` | `qt_mcp_timeline` |
 | `get_frame`、`look_at_media`、`export`、`export_status`、`cancel_export` | 既有 `qt_mcp_images` / `qt_mcp_export` 全量复跑；不是本阶段画质/性能验收 |
 | `get_transcript`、`search_media`、`set_captions` | 名字已公布；真实 Whisper 与字幕语义属于转写/字幕阶段，本轮不冒充复验 |
+| `analyze_media` | `qt_media_analysis`、`mcp_analysis`：音频节奏、视频/照片采样、人脸、缓存、后台取消及 HTTP/stdio |
+| `set_effects` | `qt_mcp_effects`、`fades`：Hue/Saturation、Levels、蒙版、绿/蓝幕、原子更新、工程往返及实际预览/导出音画 |
 
 Whisper 不影响素材导入或基础剪辑，留到字幕/转写阶段配置真实 CLI、模型和语音夹具；4K60 实时播放、长 GOP 延迟、物理音画同步留阶段 4。新增 60 fps 是低分辨率导入/编辑正确性，不是 4K60 性能验证。
 

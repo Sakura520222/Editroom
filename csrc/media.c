@@ -384,6 +384,7 @@ static gboolean hlg_project_ready(const ErProject *project, GError **error)
             clip->freeze || clip->reversed || clip->has_ramp || clip->speed != 1 ||
             clip->fade_in > 0 || clip->fade_out > 0 || clip->transition_in ||
             er_clip_transform_active(clip) || (clip->grade && !clip->grade->off) ||
+            (clip->hue_saturation.present && clip->hue_saturation.on) || (clip->levels.present && clip->levels.on) ||
             (clip->mask.present && clip->mask.on) ||
             (clip->chroma_key.present && clip->chroma_key.on) ||
             er_clip_effective_shadow(clip).present) {
@@ -903,6 +904,11 @@ static gboolean append_interval(ErMedia *media, const ErProject *project, const 
         !er_grade_attach(source, clip->grade, project->directory)) {
         mlt_producer_close(source);
         g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "无法建立调色滤镜。");
+        return FALSE;
+    }
+    if (track->kind == ER_VIDEO && clip->kind != ER_CLIP_TEXT && !er_clip_attach_adjust(source, clip)) {
+        mlt_producer_close(source);
+        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "无法建立色彩调整滤镜。");
         return FALSE;
     }
     gboolean ok = attach_envelope(media, source, track, clip, plan, slot->first, in, out) &&

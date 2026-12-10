@@ -1,4 +1,5 @@
 #include "clip_effects.h"
+#include "clip_grade.h"
 
 #include <cairo.h>
 #include <framework/mlt_filter.h>
@@ -53,12 +54,38 @@ static gboolean shadow_valid(ErTextShadow shadow)
         between(shadow.blur, 0, 60) && between(shadow.distance, 0, 60));
 }
 
+gboolean er_clip_hue_saturation_valid(const ErHueSaturation *value)
+{
+    if (!value->present)
+        return TRUE;
+    for (guint i = 0; i < ER_HUE_RANGE_COUNT; i++) {
+        const ErHueShift *shift = &value->shifts[i];
+        if (!shift->present)
+            continue;
+        if (!between(shift->hue, -180, 180) || !between(shift->saturation, -100, 100) ||
+            !between(shift->lightness, -100, 100))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+gboolean er_clip_levels_valid(const ErLevelsAdjust *value)
+{
+    return !value->present || (between(value->black, 0, 254) && between(value->white, 1, 255) &&
+        value->white > value->black && between(value->gamma, 0.01, 9.99));
+}
+
 gboolean er_clip_effects_valid(const ErClip *clip, ErTrackKind track_kind)
 {
-    if (!clip->mask.present && !clip->chroma_key.present && !clip->drop_shadow.present)
+    if (!clip->mask.present && !clip->chroma_key.present && !clip->drop_shadow.present &&
+        !clip->hue_saturation.present && !clip->levels.present)
         return TRUE;
-    return track_kind == ER_VIDEO && clip->kind != ER_CLIP_TEXT &&
-           mask_valid(clip->mask) && key_valid(clip->chroma_key) && shadow_valid(clip->drop_shadow);
+    if (track_kind != ER_VIDEO || clip->kind == ER_CLIP_TEXT)
+        return FALSE;
+    if ((clip->hue_saturation.present || clip->levels.present) && clip->kind != ER_CLIP_MEDIA)
+        return FALSE;
+    return mask_valid(clip->mask) && key_valid(clip->chroma_key) && shadow_valid(clip->drop_shadow) &&
+           er_clip_hue_saturation_valid(&clip->hue_saturation) && er_clip_levels_valid(&clip->levels);
 }
 
 static ErClip *editable_picture(ErProject *project, const char *clip_id, GError **error)
@@ -131,6 +158,219 @@ gboolean er_project_set_drop_shadow(ErProject *project, const char *clip_id,
         return FALSE;
     clip->drop_shadow = next;
     return TRUE;
+}
+
+static ErClip *editable_footage(ErProject *project, const char *clip_id, GError **error)
+{
+    ErClip *clip = (ErClip *)er_project_clip(project, clip_id);
+    const ErTrack *track = clip ? er_project_track(project, clip->track_id) : NULL;
+    if (track && track->kind == ER_VIDEO && !track->locked && clip->kind == ER_CLIP_MEDIA)
+        return clip;
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+                        "请在未锁定的视频或图片片段上设置色彩效果。");
+    return NULL;
+}
+
+static gboolean same_hue_saturation(const ErHueSaturation *a, const ErHueSaturation *b)
+{
+    if (a->present != b->present || !a->present)
+        return a->present == b->present;
+    if (a->on != b->on)
+        return FALSE;
+    for (guint i = 0; i < ER_HUE_RANGE_COUNT; i++) {
+        const ErHueShift *x = &a->shifts[i], *y = &b->shifts[i];
+        if (x->present != y->present || (x->present &&
+            (x->hue != y->hue || x->saturation != y->saturation || x->lightness != y->lightness)))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+gboolean er_project_set_hue_saturation(ErProject *project, const char *clip_id,
+                                       const ErHueSaturation *value, GError **error)
+{
+    ErClip *clip = editable_footage(project, clip_id, error);
+    if (!clip)
+        return FALSE;
+    ErHueSaturation next = value && value->present ? *value : (ErHueSaturation){0};
+    if (!er_clip_hue_saturation_valid(&next)) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Hue/Saturation 参数超出范围。");
+        return FALSE;
+    }
+    if (same_hue_saturation(&clip->hue_saturation, &next))
+        return FALSE;
+    clip->hue_saturation = next;
+    return TRUE;
+}
+
+gboolean er_project_set_levels(ErProject *project, const char *clip_id,
+                               const ErLevelsAdjust *value, GError **error)
+{
+    ErClip *clip = editable_footage(project, clip_id, error);
+    if (!clip)
+        return FALSE;
+    ErLevelsAdjust next = value && value->present ? *value : (ErLevelsAdjust){0};
+    if (!er_clip_levels_valid(&next)) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Levels 参数超出范围。");
+        return FALSE;
+    }
+    const ErLevelsAdjust current = clip->levels;
+    if (current.present == next.present && (!next.present ||
+        (current.on == next.on && current.black == next.black && current.white == next.white &&
+         current.gamma == next.gamma)))
+        return FALSE;
+    clip->levels = next;
+    return TRUE;
+}
+
+typedef struct {
+    ErHueSaturation hue_saturation;
+    ErLevelsAdjust levels;
+} AdjustEffect;
+
+static double hue_distance(double a, double b)
+{
+    double d = fmod(a - b + 540, 360) - 180;
+    return fabs(d);
+}
+
+static void rgb_to_hsl(double r, double g, double b, double *h, double *s, double *l)
+{
+    const double maximum = MAX(r, MAX(g, b)), minimum = MIN(r, MIN(g, b));
+    *l = (maximum + minimum) / 2;
+    const double delta = maximum - minimum;
+    if (delta < 1e-9) {
+        *h = 0;
+        *s = 0;
+        return;
+    }
+    *s = *l > 0.5 ? delta / (2 - maximum - minimum) : delta / (maximum + minimum);
+    if (maximum == r)
+        *h = (g - b) / delta + (g < b ? 6 : 0);
+    else if (maximum == g)
+        *h = (b - r) / delta + 2;
+    else
+        *h = (r - g) / delta + 4;
+    *h *= 60;
+}
+
+static double hue_to_rgb(double p, double q, double t)
+{
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1.0 / 6) return p + (q - p) * 6 * t;
+    if (t < 1.0 / 2) return q;
+    if (t < 2.0 / 3) return p + (q - p) * (2.0 / 3 - t) * 6;
+    return p;
+}
+
+static void hsl_to_rgb(double h, double s, double l, double *r, double *g, double *b)
+{
+    if (s < 1e-9) {
+        *r = *g = *b = l;
+        return;
+    }
+    const double q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const double p = 2 * l - q;
+    const double unit_hue = h / 360;
+    *r = hue_to_rgb(p, q, unit_hue + 1.0 / 3);
+    *g = hue_to_rgb(p, q, unit_hue);
+    *b = hue_to_rgb(p, q, unit_hue - 1.0 / 3);
+}
+
+static double adjust_range_weight(double hue, ErHueRange range)
+{
+    static const double centres[] = {NAN, 0, 60, 120, 180, 240, 300};
+    if (range == ER_HUE_MASTER)
+        return 1;
+    const double distance = hue_distance(hue, centres[range]);
+    return distance <= 15 ? 1 : distance >= 45 ? 0 : 1 - (distance - 15) / 30;
+}
+
+static void adjust_rgb(double rgb[3], gconstpointer data)
+{
+    const AdjustEffect *effect = data;
+    double r = rgb[0], g = rgb[1], b = rgb[2];
+    if (effect->hue_saturation.present && effect->hue_saturation.on) {
+        double h, s, l;
+        rgb_to_hsl(r, g, b, &h, &s, &l);
+        double dh = 0, ds = 0, dl = 0;
+        for (guint i = 0; i < ER_HUE_RANGE_COUNT; i++) {
+            const ErHueShift *shift = &effect->hue_saturation.shifts[i];
+            if (!shift->present)
+                continue;
+            const double weight = adjust_range_weight(h, (ErHueRange)i);
+            dh += shift->hue * weight;
+            ds += shift->saturation / 100 * weight;
+            dl += shift->lightness / 100 * weight;
+        }
+        ds = CLAMP(ds, -1, 1);
+        dl = CLAMP(dl, -1, 1);
+        h = fmod(h + dh + 720, 360);
+        s = ds < 0 ? s * (1 + ds) : s + (1 - s) * ds;
+        l = dl < 0 ? l * (1 + dl) : l + (1 - l) * dl;
+        hsl_to_rgb(h, CLAMP(s, 0, 1), CLAMP(l, 0, 1), &r, &g, &b);
+    }
+    if (effect->levels.present && effect->levels.on) {
+        const double low = effect->levels.black / 255;
+        const double high = MAX(low + 1.0 / 255, effect->levels.white / 255);
+        const double power = 1 / effect->levels.gamma;
+        r = pow(CLAMP((r - low) / (high - low), 0, 1), power);
+        g = pow(CLAMP((g - low) / (high - low), 0, 1), power);
+        b = pow(CLAMP((b - low) / (high - low), 0, 1), power);
+    }
+    rgb[0] = r;
+    rgb[1] = g;
+    rgb[2] = b;
+}
+
+static int adjust_get_image(mlt_frame frame, uint8_t **pixels, mlt_image_format *format,
+                            int *width, int *height, int writable)
+{
+    mlt_filter filter = mlt_frame_pop_service(frame);
+    *format = mlt_image_rgba;
+    const int result = mlt_frame_get_image(frame, pixels, format, width, height, 1);
+    if (!result && *pixels && *format == mlt_image_rgba && *width > 0 && *height > 0) {
+        const ErGradeLut *lut = mlt_properties_get_data(MLT_FILTER_PROPERTIES(filter), "editroom-adjust", NULL);
+        er_grade_apply_rgba(lut, *pixels, (gsize)*width * *height);
+    }
+    (void)writable;
+    return result;
+}
+
+static mlt_frame adjust_process(mlt_filter filter, mlt_frame frame)
+{
+    mlt_frame_push_service(frame, filter);
+    mlt_frame_push_get_image(frame, adjust_get_image);
+    return frame;
+}
+
+gboolean er_clip_attach_adjust(mlt_producer source, const ErClip *clip)
+{
+    gboolean hue_changes = FALSE;
+    for (guint i = 0; clip->hue_saturation.present && clip->hue_saturation.on && i < ER_HUE_RANGE_COUNT; i++) {
+        const ErHueShift *shift = &clip->hue_saturation.shifts[i];
+        hue_changes |= shift->present && (shift->hue != 0 || shift->saturation != 0 || shift->lightness != 0);
+    }
+    const gboolean levels_change = clip->levels.present && clip->levels.on &&
+        (clip->levels.black > 0 || clip->levels.white < 255 || fabs(clip->levels.gamma - 1) >= 0.005);
+    if (!hue_changes && !levels_change)
+        return TRUE;
+    AdjustEffect effect = {clip->hue_saturation, clip->levels};
+    effect.hue_saturation.present = hue_changes;
+    effect.levels.present = levels_change;
+    g_autoptr(ErGradeLut) lut = er_grade_lut_generate(32, adjust_rgb, &effect);
+    if (!lut)
+        return FALSE;
+    mlt_filter filter = mlt_filter_new();
+    if (!filter)
+        return FALSE;
+    mlt_properties_set_data(MLT_FILTER_PROPERTIES(filter), "editroom-adjust", g_steal_pointer(&lut), 0,
+                            (mlt_destructor)er_grade_lut_free, NULL);
+    filter->process = adjust_process;
+    const gboolean attached = !mlt_producer_attach(source, filter);
+    mlt_filter_close(filter);
+    return attached;
 }
 
 ErTextShadow er_clip_effective_shadow(const ErClip *clip)

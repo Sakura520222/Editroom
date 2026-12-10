@@ -27,6 +27,8 @@ gboolean er_project_set_grade(ErProject *project, const char *clip_id,
 
 ErGradeLut *er_grade_lut_load(const char *path, GError **error);
 ErGradeLut *er_grade_bake(const ErColorGrade *grade, const char *project_directory);
+typedef void (*ErGradeLutTransform)(double rgb[3], gconstpointer data);
+ErGradeLut *er_grade_lut_generate(guint size, ErGradeLutTransform transform, gconstpointer data);
 void er_grade_lut_free(ErGradeLut *lut);
 void er_grade_lut_sample(const ErGradeLut *lut, const double in[3], double out[3]);
 void er_grade_apply_rgba(const ErGradeLut *lut, guint8 *pixels, gsize count);

@@ -219,6 +219,7 @@ if(BUILD_TESTING)
         set_tests_properties(editroom_qt_history_test PROPERTIES TIMEOUT 120
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1;SDL_AUDIODRIVER=dummy")
         qt_add_executable(editroom_qt_project_roundtrip tests/qt_project_roundtrip.cpp)
+        set_target_properties(editroom_qt_project_roundtrip PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
         target_link_libraries(editroom_qt_project_roundtrip PRIVATE editroom_qt_controller)
         foreach(project_case interop drive unc relative optional)
             add_test(NAME editroom_project_${project_case} COMMAND "${Python3_EXECUTABLE}"
@@ -392,12 +393,19 @@ if(BUILD_TESTING)
                 CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
             add_test(NAME editroom_qt_mcp_edits_test COMMAND editroom_qt_mcp_edits_test
                 "${FFMPEG_PROGRAM}" $<TARGET_FILE:editroom_qt>)
+            qt_add_executable(editroom_qt_mcp_effects_test tests/qt_mcp_effects.cpp)
+            target_link_libraries(editroom_qt_mcp_effects_test PRIVATE editroom_qt_controller Qt6::Network)
+            set_target_properties(editroom_qt_mcp_effects_test PROPERTIES
+                CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+            add_dependencies(editroom_qt_mcp_effects_test editroom_qt)
+            add_test(NAME editroom_qt_mcp_effects_test COMMAND editroom_qt_mcp_effects_test
+                "${FFMPEG_PROGRAM}" $<TARGET_FILE:editroom_qt>)
             add_test(NAME editroom_qt_format_check COMMAND "${CMAKE_COMMAND}"
                 "-DEDITROOM_PROGRAM=$<TARGET_FILE:editroom_qt>" "-DFFMPEG_PROGRAM=${FFMPEG_PROGRAM}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/format_check.cmake")
             set_tests_properties(editroom_qt_integration editroom_qt_mcp_export_test
                 editroom_qt_mcp_images_test editroom_qt_mcp_timeline_test editroom_qt_mcp_project_test
-                editroom_qt_mcp_edits_test
+                editroom_qt_mcp_edits_test editroom_qt_mcp_effects_test
                 PROPERTIES TIMEOUT 120
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;SDL_AUDIODRIVER=dummy")
             set_tests_properties(editroom_qt_format_check PROPERTIES TIMEOUT 120)
@@ -423,6 +431,7 @@ if(BUILD_TESTING)
             if(ER_WINDOWS_RELEASE)
                 set_property(TEST editroom_qt_integration editroom_qt_mcp_export_test editroom_qt_mcp_images_test
                     editroom_qt_mcp_timeline_test editroom_qt_mcp_project_test editroom_qt_mcp_edits_test
+                    editroom_qt_mcp_effects_test
                     editroom_qt_format_check
                     editroom_qt_scrubbing_test editroom_qt_scrub_cache_test editroom_qt_media_edit_test
                     editroom_qt_media_watch_test editroom_qt_source_preview_test APPEND PROPERTY ENVIRONMENT
@@ -500,6 +509,11 @@ endif()
 # use moc/uic and must remain buildable without linking any Qt library.
 get_directory_property(editroom_targets BUILDSYSTEM_TARGETS)
 foreach(target IN LISTS editroom_targets)
+    # These C++ fixtures do not ship QML. Scanning their repository root also
+    # walks local media builds and source archives; only the app needs deployment scans.
+    if(target MATCHES "^editroom_qt_" AND NOT target STREQUAL "editroom_qt")
+        set_target_properties(${target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+    endif()
     get_target_property(target_linker_language ${target} LINKER_LANGUAGE)
     get_target_property(target_sources ${target} SOURCES)
     if(target_linker_language STREQUAL "C" OR

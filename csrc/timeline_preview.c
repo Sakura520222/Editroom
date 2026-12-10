@@ -222,6 +222,7 @@ static gboolean can_compose_at_preview_size(const ErProject *project, const Prev
             !(clip->speed > 0) || clip->freeze || clip->reversed || clip->has_ramp ||
             clip->fade_in > 0 || clip->fade_out > 0 || clip->transition_in != ER_TRANSITION_NONE ||
             er_transform_animated(&clip->transform) || (clip->grade && !clip->grade->off) ||
+            (clip->hue_saturation.present && clip->hue_saturation.on) || (clip->levels.present && clip->levels.on) ||
             (clip->mask.present && clip->mask.on) || (clip->chroma_key.present && clip->chroma_key.on) ||
             er_clip_effective_shadow(clip).present)
             return FALSE;

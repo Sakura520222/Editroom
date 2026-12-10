@@ -76,6 +76,26 @@ typedef struct {
     double threshold, feather;
 } ErChromaKey;
 
+typedef enum {
+    ER_HUE_MASTER, ER_HUE_REDS, ER_HUE_YELLOWS, ER_HUE_GREENS,
+    ER_HUE_CYANS, ER_HUE_BLUES, ER_HUE_MAGENTAS, ER_HUE_RANGE_COUNT
+} ErHueRange;
+
+typedef struct {
+    gboolean present;
+    double hue, saturation, lightness;
+} ErHueShift;
+
+typedef struct {
+    gboolean present, on;
+    ErHueShift shifts[ER_HUE_RANGE_COUNT];
+} ErHueSaturation;
+
+typedef struct {
+    gboolean present, on;
+    double black, white, gamma;
+} ErLevelsAdjust;
+
 typedef struct {
     char *string, *font_name;
     gboolean bold;
@@ -130,6 +150,8 @@ typedef struct {
     ErClipMask mask;
     ErChromaKey chroma_key;
     ErTextShadow drop_shadow;
+    ErHueSaturation hue_saturation;
+    ErLevelsAdjust levels;
     ErFadeCurve fade_in_curve, fade_out_curve;
     ErColorGrade *grade;
     JsonObject *extra;
@@ -230,6 +252,10 @@ gboolean er_project_set_chroma_key(ErProject *project, const char *clip_id, cons
                                    GError **error);
 gboolean er_project_set_drop_shadow(ErProject *project, const char *clip_id, const ErTextShadow *shadow,
                                     GError **error);
+gboolean er_project_set_hue_saturation(ErProject *project, const char *clip_id,
+                                       const ErHueSaturation *value, GError **error);
+gboolean er_project_set_levels(ErProject *project, const char *clip_id,
+                               const ErLevelsAdjust *value, GError **error);
 
 ErProject *er_project_load(const char *filename, GError **error);
 gboolean er_project_save(const ErProject *project, const char *filename, GError **error);

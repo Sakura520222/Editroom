@@ -1724,7 +1724,7 @@ static gboolean read_text_style(JsonObject *clip, ErTextStyle *style)
 static gboolean unsupported_clip_fields(JsonObject *object, GError **error)
 {
     static const char *const features[] = { "reversedFrom",
-        "hueSaturation", "levels", "voiceIsolation" };
+        "voiceIsolation" };
     for (guint i = 0; i < G_N_ELEMENTS(features); i++) {
         if (member(object, features[i]))
             return unsupported(error, features[i]);
@@ -1857,6 +1857,57 @@ static gboolean read_clip_effects(JsonObject *object, ErClip *clip)
         shadow.blur = read_effect_number(value, "blur", shadow.blur);
         shadow.distance = read_effect_number(value, "distance", shadow.distance);
         clip->drop_shadow = shadow;
+    }
+    node = member(object, "hueSaturation");
+    if (node) {
+        JsonObject *value = object_node(node);
+        if (!value)
+            return FALSE;
+        ErHueSaturation hue = {.present = TRUE, .on = TRUE};
+        if (!read_effect_flag(value, "on", &hue.on))
+            return FALSE;
+        JsonObject *shifts = object_node(member(value, "shifts"));
+        if (shifts) {
+            JsonObjectIter iter;
+            const char *name;
+            JsonNode *shift_node;
+            json_object_iter_init(&iter, shifts);
+            while (json_object_iter_next(&iter, &name, &shift_node)) {
+                guint range = 0;
+                const char *const names[] = {"master", "reds", "yellows", "greens", "cyans", "blues", "magentas"};
+                while (range < G_N_ELEMENTS(names) && !g_str_equal(name, names[range]))
+                    range++;
+                JsonObject *shift = object_node(shift_node);
+                if (range == G_N_ELEMENTS(names) || !shift)
+                    return FALSE;
+                ErHueShift *result = &hue.shifts[range];
+                result->present = TRUE;
+                result->hue = read_effect_number(shift, "hue", 0);
+                result->saturation = read_effect_number(shift, "saturation", 0);
+                result->lightness = read_effect_number(shift, "lightness", 0);
+            }
+        } else if (member(value, "shifts")) {
+            return FALSE;
+        }
+        if (!er_clip_hue_saturation_valid(&hue))
+            return FALSE;
+        clip->hue_saturation = hue;
+    }
+    node = member(object, "levels");
+    if (node) {
+        JsonObject *value = object_node(node);
+        if (!value)
+            return FALSE;
+        ErLevelsAdjust levels = {.present = TRUE, .on = TRUE, .white = 255, .gamma = 1};
+        if (!read_effect_flag(value, "on", &levels.on))
+            return FALSE;
+        levels.black = read_effect_number(value, "black", levels.black);
+        levels.white = read_effect_number(value, "white", levels.white);
+        /* Swift stores gamma here; only MCP's midtones input is a 0–255 position. */
+        levels.gamma = read_effect_number(value, "midtones", levels.gamma);
+        if (!er_clip_levels_valid(&levels))
+            return FALSE;
+        clip->levels = levels;
     }
     return TRUE;
 }
@@ -2382,6 +2433,41 @@ static void write_clip_effects(JsonObject *object, const ErClip *clip)
         json_object_set_object_member(object, "dropShadow", value);
     } else {
         json_object_remove_member(object, "dropShadow");
+    }
+
+    if (clip->hue_saturation.present) {
+        static const char *const names[] = {"master", "reds", "yellows", "greens", "cyans", "blues", "magentas"};
+        JsonObject *value = copy_object(object_node(member(object, "hueSaturation")));
+        JsonObject *shifts = json_object_new();
+        json_object_set_boolean_member(value, "on", clip->hue_saturation.on);
+        for (guint i = 0; i < G_N_ELEMENTS(names); i++) {
+            const ErHueShift *shift = &clip->hue_saturation.shifts[i];
+            if (!shift->present)
+                continue;
+            JsonObject *item = json_object_new();
+            json_object_set_double_member(item, "hue", shift->hue);
+            json_object_set_double_member(item, "saturation", shift->saturation);
+            json_object_set_double_member(item, "lightness", shift->lightness);
+            json_object_set_object_member(shifts, names[i], item);
+        }
+        json_object_set_object_member(value, "shifts", shifts);
+        json_object_set_object_member(object, "hueSaturation", value);
+    } else {
+        json_object_remove_member(object, "hueSaturation");
+    }
+
+    if (clip->levels.present) {
+        JsonObject *value = copy_object(object_node(member(object, "levels")));
+        json_object_set_boolean_member(value, "on", clip->levels.on);
+        json_object_set_double_member(value, "black", clip->levels.black);
+        json_object_set_double_member(value, "white", clip->levels.white);
+        if (clip->levels.gamma == 1)
+            json_object_remove_member(value, "midtones");
+        else
+            json_object_set_double_member(value, "midtones", clip->levels.gamma);
+        json_object_set_object_member(object, "levels", value);
+    } else {
+        json_object_remove_member(object, "levels");
     }
 }
 
