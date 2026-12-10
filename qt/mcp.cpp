@@ -155,7 +155,8 @@ bool QtMcp::start(quint16 requestedPort, QString *error)
                               searchMedia, timelineCommand, importStart, importPoll, importFree,
                               downloadStart, downloadPoll, downloadFree,
                               captionsStart, captionsPoll, captionsFree,
-                              analysisStart, analysisPoll, analysisFree};
+                              analysisStart, analysisPoll, analysisFree,
+                              autoEditStart, autoEditPoll, autoEditFree};
     GError *failure = nullptr;
     m_server = er_mcp_start(requestedPort, &actions, this, &failure);
     const CoreError ownedError(failure);

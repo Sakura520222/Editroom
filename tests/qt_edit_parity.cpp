@@ -73,7 +73,7 @@ bool inventory(McpClient &client, const QString &root)
     for (const auto &item : result(response).value(u"tools"_s).toArray())
         available.insert(item.toObject().value(u"name"_s).toString());
     CHECK(baseline.size() == 44);
-    CHECK(baseline - available == QSet<QString>({u"auto_edit"_s}));
+    CHECK((baseline - available).isEmpty());
     CHECK(available - baseline == QSet<QString>({u"cancel_export"_s}));
     qInfo() << "MCP inventory:" << baseline.size() << "Swift tools; missing:" << baseline - available;
     return true;

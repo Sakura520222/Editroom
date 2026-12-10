@@ -907,5 +907,5 @@ int er_mcp_bridge_for_qt(int argc, char **argv)
     return run_bridge(argc, argv, ER_MCP_FEATURE_EXPORT | ER_MCP_FEATURE_IMAGERY |
                                  ER_MCP_FEATURE_TRANSCRIPT | ER_MCP_FEATURE_EDITOR_COMMAND |
                                  ER_MCP_FEATURE_IMPORT | ER_MCP_FEATURE_DOWNLOAD |
-                                 ER_MCP_FEATURE_CAPTIONS | ER_MCP_FEATURE_ANALYSIS);
+                                 ER_MCP_FEATURE_CAPTIONS | ER_MCP_FEATURE_ANALYSIS | ER_MCP_FEATURE_AUTO_EDIT);
 }

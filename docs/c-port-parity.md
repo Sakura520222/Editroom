@@ -6,6 +6,8 @@
 
 ## Qt 迁移进度
 
+- [x] 2026-12-10 补齐 MCP `analyze_media`、`set_effects` 和 `auto_edit`，44 个 Swift 工具名称全部对齐，保留额外 `cancel_export`。真实后台分析、效果像素、自动剪辑规划/改善、单次撤销、取消/冲突安全及实际导出进入专项回归；不代表 Magic 配方、AgentConnect、Apple Voice Isolation 或所有参数组合完全等价。见 [MCP 对比矩阵](qt-edit-parity.md)、[自动剪辑](qt-auto-edit.md)、[效果](qt-effects.md) 和 [媒体分析](qt-media-analysis.md)。
+
 - [x] 2026-12-09 撤销语义后续：Qt 导入/重定位移出剪辑历史，素材删除恢复和 redo known-ID 边界对齐 Swift；历史从 64 提升至 200，附每工程 256 MiB 保留预算，大工程会提前淘汰旧步骤。实现提交 `0d55d43` 本机 53/53 通过；该提交的 Windows Qt scrubbing 堆损坏由后续 `acfef68` 的 MLT 所有权补丁修复，后者双 job 全绿。完整边界及证据见 [撤销预算报告](qt-history-budget.md)。下文阶段 3 的库历史差异和旧整库回滚描述为历史状态，不作为当前语义。
 
 - [x] 阶段 3 新增四组真实 H.264/H.265、不同分辨率/帧率、单/双源音流及中文空格路径的导入剪辑链 CTest，覆盖联动切分/修剪/移动/删除、失败回滚、六次撤销重做、入出点和保存重开；聚焦本机 1/1 通过（7.17 秒），提交 `0f9a4d0` 联合完整 **50/50 CTest 通过（177.78 秒）**，已注册 MCP 工程/剪辑专项全部复跑。MCP 44 个 Swift 声明与真实 Qt 清单比较，缺 `analyze_media`、`auto_edit`、`set_effects`，不勾选完整工具契约。素材库撤销/历史深度差异明确保留待 owner 决策，详细三档盘点与验证状态见 [阶段 3 行为验收](qt-edit-parity.md)。

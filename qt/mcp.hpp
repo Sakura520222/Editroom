@@ -64,6 +64,9 @@ private:
                                    double momentLength, GError **error);
     static gboolean analysisPoll(gpointer job, JsonNode **result, GError **error);
     static void analysisFree(gpointer job);
+    static gpointer autoEditStart(gpointer self, const ErMcpState *state, GError **error);
+    static gboolean autoEditPoll(gpointer job, JsonNode **result, GError **error);
+    static void autoEditFree(gpointer job);
     static gboolean timelineCommand(gpointer self, const ErMcpState *state, const ErMcpCommand *command,
                                      JsonNode **result, GError **error);
     void pump();
@@ -81,6 +84,7 @@ private:
     QThreadPool m_imagePool;
     QSemaphore m_analysisSlots{8};
     QThreadPool m_analysisPool;
+    QSemaphore m_autoEditSlots{1};
     QNetworkAccessManager m_network;
 };
 

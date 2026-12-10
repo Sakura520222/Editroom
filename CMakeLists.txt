@@ -104,7 +104,7 @@ if(ER_BUILD_QT)
         qt/media_edit.cpp qt/media_watch.cpp qt/media_watch.hpp qt/source_preview.cpp qt/source_preview.hpp
         qt/playback_preview.cpp qt/timeline_preview.cpp qt/timeline_preview.hpp qt/audio_scrub.cpp qt/audio_scrub.hpp
         qt/audio_analysis.cpp qt/audio_analysis.hpp qt/media_analyzer.cpp qt/media_analyzer.hpp
-        qt/music_analysis.cpp qt/mcp_analysis.cpp)
+        qt/music_analysis.cpp qt/mcp_analysis.cpp qt/auto_edit.cpp qt/auto_edit.hpp qt/mcp_auto_edit.cpp)
     target_include_directories(editroom_qt_controller PUBLIC qt)
     target_compile_features(editroom_qt_controller PUBLIC cxx_std_20)
     set_target_properties(editroom_qt_controller PROPERTIES
@@ -400,12 +400,17 @@ if(BUILD_TESTING)
             add_dependencies(editroom_qt_mcp_effects_test editroom_qt)
             add_test(NAME editroom_qt_mcp_effects_test COMMAND editroom_qt_mcp_effects_test
                 "${FFMPEG_PROGRAM}" $<TARGET_FILE:editroom_qt>)
+            qt_add_executable(editroom_qt_mcp_auto_edit_test tests/qt_mcp_auto_edit.cpp)
+            target_link_libraries(editroom_qt_mcp_auto_edit_test PRIVATE editroom_qt_controller)
+            add_dependencies(editroom_qt_mcp_auto_edit_test editroom_qt)
+            add_test(NAME editroom_qt_mcp_auto_edit_test COMMAND editroom_qt_mcp_auto_edit_test
+                "${FFMPEG_PROGRAM}" $<TARGET_FILE:editroom_qt>)
             add_test(NAME editroom_qt_format_check COMMAND "${CMAKE_COMMAND}"
                 "-DEDITROOM_PROGRAM=$<TARGET_FILE:editroom_qt>" "-DFFMPEG_PROGRAM=${FFMPEG_PROGRAM}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/format_check.cmake")
             set_tests_properties(editroom_qt_integration editroom_qt_mcp_export_test
                 editroom_qt_mcp_images_test editroom_qt_mcp_timeline_test editroom_qt_mcp_project_test
-                editroom_qt_mcp_edits_test editroom_qt_mcp_effects_test
+                editroom_qt_mcp_edits_test editroom_qt_mcp_effects_test editroom_qt_mcp_auto_edit_test
                 PROPERTIES TIMEOUT 120
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;SDL_AUDIODRIVER=dummy")
             set_tests_properties(editroom_qt_format_check PROPERTIES TIMEOUT 120)
@@ -431,7 +436,7 @@ if(BUILD_TESTING)
             if(ER_WINDOWS_RELEASE)
                 set_property(TEST editroom_qt_integration editroom_qt_mcp_export_test editroom_qt_mcp_images_test
                     editroom_qt_mcp_timeline_test editroom_qt_mcp_project_test editroom_qt_mcp_edits_test
-                    editroom_qt_mcp_effects_test
+                    editroom_qt_mcp_effects_test editroom_qt_mcp_auto_edit_test
                     editroom_qt_format_check
                     editroom_qt_scrubbing_test editroom_qt_scrub_cache_test editroom_qt_media_edit_test
                     editroom_qt_media_watch_test editroom_qt_source_preview_test APPEND PROPERTY ENVIRONMENT

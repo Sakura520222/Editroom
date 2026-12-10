@@ -31,6 +31,7 @@ typedef enum {
     TOOL_DOWNLOAD,
     TOOL_CAPTIONS,
     TOOL_ANALYZE_MEDIA,
+    TOOL_AUTO_EDIT,
 } ToolKind;
 
 typedef struct {
@@ -49,6 +50,7 @@ struct ErMcpDeferred {
     ErMcpImportPoll download_poll;
     ErMcpImportPoll captions_poll;
     ErMcpImportPoll analysis_poll;
+    ErMcpImportPoll auto_edit_poll;
     char *asset_id;
     char *asset_name;
     gboolean photo;
@@ -102,6 +104,8 @@ static const McpTool tools[] = {
      "\"asset_id\":{\"type\":\"string\",\"description\":\"An ID from list_media or the item's exact name.\"},"
      "\"moment_length\":{\"type\":\"number\",\"default\":2,\"exclusiveMinimum\":0,\"description\":\"Length in seconds of the best visual moments.\"}},"
      "\"required\":[\"asset_id\"]}", TOOL_ANALYZE_MEDIA},
+    {"auto_edit", "Auto edit", "Builds a cut from locally analyzed media and music beats, or improves the existing picture edit without starting over. One undo restores the original edit. Waits until the complete edit is ready; cancellation leaves the project unchanged.",
+     "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{}}", TOOL_AUTO_EDIT},
     {"get_transcript", "Get transcript", "Returns locally recognized sentences, pauses and optional words with source-file times.",
      "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
      "\"asset_id\":{\"type\":\"string\",\"description\":\"An ID from list_media or the item's exact name.\"},"
@@ -475,6 +479,9 @@ static gboolean tool_available(const McpTool *tool, const ErMcpActions *actions,
     case TOOL_ANALYZE_MEDIA:
         return actions ? actions->analysis_start && actions->analysis_poll && actions->analysis_free
                        : (offline_features & ER_MCP_FEATURE_ANALYSIS) != 0;
+    case TOOL_AUTO_EDIT:
+        return writable && (actions ? actions->auto_edit_start && actions->auto_edit_poll && actions->auto_edit_free
+                                    : (offline_features & ER_MCP_FEATURE_AUTO_EDIT) != 0);
     }
     return FALSE;
 }
@@ -494,7 +501,8 @@ static JsonArray *tool_list(const ErMcpActions *actions, gboolean writable, guin
         json_object_set_object_member(item, "inputSchema", parse_schema(tool));
         json_object_set_boolean_member(annotations, "readOnlyHint", tool->kind != TOOL_EDIT &&
                                        tool->kind != TOOL_EDITOR_COMMAND && tool->kind != TOOL_EXPORT &&
-                                       tool->kind != TOOL_EXPORT_CANCEL && tool->kind != TOOL_IMPORT &&
+                                        tool->kind != TOOL_EXPORT_CANCEL && tool->kind != TOOL_IMPORT &&
+                                        tool->kind != TOOL_AUTO_EDIT &&
                                        tool->kind != TOOL_DOWNLOAD && tool->kind != TOOL_CAPTIONS);
         json_object_set_boolean_member(annotations, "destructiveHint", FALSE);
         json_object_set_boolean_member(annotations, "openWorldHint", FALSE);
@@ -717,7 +725,7 @@ static JsonObject *sequence_json(const ErProject *project)
     return sequence;
 }
 
-static JsonNode *project_json(const ErMcpState *state)
+JsonNode *er_mcp_project_json(const ErMcpState *state)
 {
     const ErProject *project = state->project;
     JsonObject *value = json_object_new();
@@ -2742,6 +2750,42 @@ static JsonNode *poll_analysis(const ErMcpDeferred *deferred, gboolean timed_out
     return success(deferred->id, tool_result_limited(g_steal_pointer(&payload), 8u * 1024u * 1024u));
 }
 
+static JsonObject *queue_auto_edit(const ErMcpActions *actions, gpointer user, const ErMcpState *state,
+                                   JsonNode *id, ErMcpDeferred **deferred)
+{
+    if (!state->editable)
+        return tool_failure("Wait for the current import to finish.");
+    if (!deferred)
+        return tool_failure("Auto edit is unavailable while other tool responses are pending.");
+    g_autoptr(GError) error = NULL;
+    gpointer job = actions->auto_edit_start(user, state, &error);
+    if (!job)
+        return tool_failure(error ? error->message : "Could not start auto edit.");
+    ErMcpDeferred *reply = g_new0(ErMcpDeferred, 1);
+    reply->id = json_node_copy(id);
+    reply->job = job;
+    reply->auto_edit_poll = actions->auto_edit_poll;
+    reply->free_job = actions->auto_edit_free;
+    *deferred = reply;
+    return NULL;
+}
+
+static JsonNode *poll_auto_edit(const ErMcpDeferred *deferred, gboolean timed_out)
+{
+    if (timed_out)
+        return success(deferred->id, tool_failure("The auto edit timed out; no edits were applied."));
+    g_autoptr(GError) error = NULL;
+    g_autoptr(JsonNode) payload = NULL;
+    const gboolean complete = deferred->auto_edit_poll(deferred->job, &payload, &error);
+    if (error)
+        return success(deferred->id, tool_failure(error->message));
+    if (!complete)
+        return NULL;
+    if (!er_mcp_object(payload))
+        return success(deferred->id, tool_failure("The auto edit returned an invalid result."));
+    return success(deferred->id, tool_result_limited(g_steal_pointer(&payload), 8u * 1024u * 1024u));
+}
+
 static JsonNode *poll_import(const ErMcpDeferred *deferred, gboolean timed_out)
 {
     g_autoptr(GError) error = NULL;
@@ -3049,6 +3093,8 @@ JsonNode *er_mcp_deferred_poll(const ErMcpActions *actions, gpointer user, const
         return poll_captions(deferred, timed_out);
     if (deferred->analysis_poll)
         return poll_analysis(deferred, timed_out);
+    if (deferred->auto_edit_poll)
+        return poll_auto_edit(deferred, timed_out);
     ExportQuery query = {.deferred = deferred};
     actions->export_jobs(user, query_export, &query);
     if (query.result)
@@ -3080,6 +3126,8 @@ guint er_mcp_reply_timeout(JsonObject *request)
     if (g_strcmp0(name, "set_captions") == 0)
         return 240;
     if (g_strcmp0(name, "analyze_media") == 0)
+        return 240;
+    if (g_strcmp0(name, "auto_edit") == 0)
         return 240;
     if (g_strcmp0(name, "get_frame") == 0 || g_strcmp0(name, "look_at_media") == 0)
         return 240;
@@ -3149,7 +3197,7 @@ static JsonObject *call_tool(const ErMcpActions *actions, gpointer user, JsonNod
     if (!actions || !actions->state || !actions->state(user, &state) || !state.project)
         return tool_failure("Editroom has no active project.");
     if (g_str_equal(name, "get_project"))
-        return tool_result(project_json(&state));
+        return tool_result(er_mcp_project_json(&state));
     if (g_str_equal(name, "list_media"))
         return tool_result(library_json(state.project));
     if (tool->kind == TOOL_READ && g_str_equal(name, "list_looks")) {
@@ -3170,6 +3218,8 @@ static JsonObject *call_tool(const ErMcpActions *actions, gpointer user, JsonNod
         return queue_captions(actions, user, &state, id, args, deferred);
     if (tool->kind == TOOL_ANALYZE_MEDIA)
         return queue_analysis(actions, user, &state, id, args, deferred);
+    if (tool->kind == TOOL_AUTO_EDIT)
+        return queue_auto_edit(actions, user, &state, id, deferred);
     if (tool->kind == TOOL_EDITOR_COMMAND)
         return run_editor_command(actions, user, &state, name, args);
     if (!state.editable) {

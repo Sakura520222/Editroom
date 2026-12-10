@@ -154,10 +154,15 @@ typedef struct {
     ErMcpImportPoll analysis_poll;
     /* Cancels and releases unfinished work on timeout, disconnect or server stop. */
     GDestroyNotify analysis_free;
+    /* Auto edit owns an isolated project until completion; cancelling must not commit it. */
+    gpointer (*auto_edit_start)(gpointer user, const ErMcpState *state, GError **error);
+    ErMcpImportPoll auto_edit_poll;
+    GDestroyNotify auto_edit_free;
 } ErMcpActions;
 
 /* Returns a new object containing the asset's MCP representation. */
 JsonObject *er_mcp_asset_json(const ErProject *project, const ErAsset *asset);
+JsonNode *er_mcp_project_json(const ErMcpState *state);
 
 /* Pass port=0 for an ephemeral IPv4 loopback port. */
 ErMcpServer *er_mcp_start(guint16 port, const ErMcpActions *actions, gpointer user, GError **error);
