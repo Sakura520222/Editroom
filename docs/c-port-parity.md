@@ -6,7 +6,7 @@
 
 ## Qt 迁移进度
 
-- 本批 Windows Qt 默认入口、发行材料、实际包与 CI/干净系统未验项集中在 [终点批次报告](qt-final-report.md)。工具名称对齐及本地构建通过不代表正式放行；未勾选的 Magic、平台、完整 HDR、4K60 和发布门禁继续保留。
+- 本批 Windows Qt 默认入口、发行材料、实际包与 CI/干净系统未验项集中在 [终点批次报告](qt-final-report.md)：独立发行全量 63/63、200 次启停和 `9645c40` 最终双包本地验收通过，Qt 最终 ZIP 再次验证真实 Whisper/效果/分析/自动剪辑/更新。工具名称对齐及本地构建通过不代表正式放行；未勾选的 Magic、平台、完整 HDR、4K60 和发布门禁继续保留。
 
 - [x] 2026-12-10 补齐 MCP `analyze_media`、`set_effects` 和 `auto_edit`，44 个 Swift 工具名称全部对齐，保留额外 `cancel_export`。真实后台分析、效果像素、自动剪辑规划/改善、单次撤销、取消/冲突安全及实际导出进入专项回归；不代表 Magic 配方、AgentConnect、Apple Voice Isolation 或所有参数组合完全等价。见 [MCP 对比矩阵](qt-edit-parity.md)、[自动剪辑](qt-auto-edit.md)、[效果](qt-effects.md) 和 [媒体分析](qt-media-analysis.md)。
 

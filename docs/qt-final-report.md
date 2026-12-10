@@ -4,7 +4,7 @@
 
 ## 当前结论
 
-`analyze_media`、`set_effects`、`auto_edit` 已实现并推送；Qt 公布上游 44 个 MCP 工具，额外保留 `cancel_export`。Windows 新构建和便携包默认指向 Qt。**这不是“全部 Swift 功能等价”或正式发行放行**：GitHub Actions 当前拒绝触发，干净 Windows、物理音画同步与下列功能缺口未验收。发行构建、包校验结果将在本批结束时写入本页，不用历史包或旧 CI 绿灯充数。
+`analyze_media`、`set_effects`、`auto_edit` 已实现并推送；Qt 公布上游 44 个 MCP 工具，额外保留 `cancel_export`。Windows 新构建和便携包默认指向 Qt，独立发行构建 **63/63 CTest、200 次启停、Qt/GTK 双包、最终 ZIP 的效果/分析/自动剪辑/真实 Whisper/更新及源码完整性检查均本地通过**。**这不是“全部 Swift 功能等价”或正式发行放行**：GitHub Actions 当前拒绝触发，干净 Windows、物理音画同步与下列功能缺口未验收；不使用历史包或旧 CI 绿灯充数。
 
 ## 实现与提交
 
@@ -16,6 +16,7 @@
 | `7805a7d` | 更新通用 MCP 离线工具显隐断言 | 独立发行全量 63/63 与 200 次启停通过，见下文 |
 | `415f3b5` | Windows Qt 默认入口、独立 libtiff、许可证/源码材料与发行/验收脚本 | 联合编译、默认入口原生窗口启动、第一轮双包及最终 ZIP 复验通过 |
 | `a2e8f9f` | 固定翻译文件行尾，兼容 Windows Git/MSYS2 Git 的干净工作树检查 | 第一轮四个 ZIP 与对应源码全部通过哈希/CRC 检查 |
+| `9645c40` | 可选 Qt 开始菜单快捷方式、最终运行/源码 ZIP 检查器与封装器清单 | 快捷方式安全测试、四个 ZIP 哈希/CRC/源码覆盖及最终 Qt ZIP 功能复验全部通过 |
 
 自动剪辑跟随 Swift 实际 `MagicShow.start(... recipe: .plain)`，不跟随过时的“总替换时间线”描述；无标题请求不虚构标题。细节见 [自动剪辑](qt-auto-edit.md)、[效果](qt-effects.md)、[分析](qt-media-analysis.md) 和 [工具对比矩阵](qt-edit-parity.md)。
 
@@ -53,13 +54,43 @@
 
 发行媒体：`build/windows-pipeline-hdr-deps/prefix`；应用：`build/qt-final-release`，`ER_WINDOWS_RELEASE=ON`、Qt/GTK 联合、Release 优化。FFmpeg 9.1、MLT 7.42.0（最小 SDL2 所有权补丁）、Kvazaar 2.3.2；libtiff 4.7.2 独立关闭 JBIG，避免系统 GdkPixbuf 间接引入 GPL JBIG-KIT。Qt Base `6.12.1-2`、Declarative/Translations `6.12.1-1`，实际依赖版本以包内 TSV 为准。
 
-构建已通过；完整发行 **CTest 63/63 通过（437.13 秒）**，另做 **200 次播放/停止压力测试通过（86.15 秒）**。首轮 61/63 中两个通用 MCP 夹具的工具数量断言仍为 29、未包含新增 `set_effects`，更新为 30 并明确断言 `auto_edit` 在无后台通道的夹具隐藏后重跑全量。最终包验收执行中，不能在完成前写作通过。日志入口：
+构建已通过；完整发行 **CTest 63/63 通过（437.13 秒）**，另做 **200 次播放/停止压力测试通过（86.15 秒）**。首轮 61/63 中两个通用 MCP 夹具的工具数量断言仍为 29、未包含新增 `set_effects`，更新为 30 并明确断言 `auto_edit` 在无后台通道的夹具隐藏后重跑全量。后续提交仅调整入口脚本、发行材料、工作流和文档，未更改应用/核心源码；便携包 EXE 与本次发行构建哈希一致。日志入口：
 
 - `build/qt-final-release-configure.log`、`build/qt-final-release-build.log`、`build/qt-final-release-ctest2.log`、`build/qt-final-release-stress200.log`；首轮 `build/qt-final-release-ctest.log` 保留失败记录。
 - `build/qt-final-media-build2.log`（FFmpeg 已重建；之后 libtiff 原站失败，由独立脚本补完）、`build/qt-final-tiff-build2.log`、`build/qt-final-mlt-build.log`。
 - Windows 默认入口新目录 `build/qt-default-entry` 未显式传前端参数，缓存为 Qt ON、GTK OFF；应用编译及原生 Windows 平台 `--smoke-test` 通过，日志 `build/qt-default-entry-build2.log`、`build/qt-default-entry-smoke2.log`；`cmake --install` 的应用与翻译落位已通过。安装目标不是完整 DLL 部署，发行仍用打包脚本。首轮误将审查用 Qt 源码解压到仓库 `build/`，Qt 递归扫描碰到上游故意无效的测试 QML 而失败；已移到批准的临时目录，打包也固定在仓库外临时目录收集通知，未更改应用 QML 或跳过扫描。
 
-待生成的本地候选放在 `build/qt-final-dist/qt` 与 `build/qt-final-dist/gtk`。本页末次更新必须列出实际文件名、SHA-256 和最终 ZIP 验证日志，不引用旧主题的产物。
+最终候选按 `9645c40` 生成，位于 `build/qt-final-dist-9645c40/{qt,gtk}`；此前 `build/qt-final-dist/{qt,gtk}` 是已通过验证但不含快捷方式/封装器清单的 `a2e8f9f` 中间候选，不作为最终交付。
+
+应用 `bin/editroom_qt.exe`：6,900,694 字节，SHA-256 `523f364658751714bffe0634dc65a11cb88c151e59cbc3cb7e9898916bf57994`。源提交以包内 `BUILD-REVISION.txt` 为准；本报告最终证据补记提交只变更文档，不回写已校验 ZIP。
+
+### 最终本地产物
+
+共同源码提交：`9645c40ad85237f5a1805f9e59f38c945d12df2e`。以下路径相对于仓库；汇总清单 `build/qt-final-dist-9645c40/SHA256SUMS.txt` 使用 `qt/`、`gtk/` 前缀，各前端目录也保留自己的清单。
+
+| 产物 | 实际路径 | 字节数 |
+| --- | --- | ---: |
+| Qt 主应用 | `build/qt-final-dist-9645c40/qt/Editroom-dev-9645c40-windows-qt-x64.zip` | 85,880,877 |
+| Qt 对应源码 | `build/qt-final-dist-9645c40/qt/Editroom-dev-9645c40-qt-sources.zip` | 512,501,395 |
+| GTK 参考应用 | `build/qt-final-dist-9645c40/gtk/Editroom-dev-9645c40-windows-x64.zip` | 55,722,725 |
+| GTK 对应源码 | `build/qt-final-dist-9645c40/gtk/Editroom-dev-9645c40-media-sources.zip` | 434,921,623 |
+
+```text
+2267f1cfdd3fa4193a3d26301745d75ec654f46b33f85e6578cf947e9cd909a3  Qt 运行包
+fabf7a7fb634ca977b5c56c27c33883246cdbb295bdc000808f297463e831003  Qt 源码包
+01f5d879c66673f2797bf382a13d7622e3bbd4f0d8cbab3c9ad2047ffb386879  GTK 运行包
+c3a2ad996bbacf570de36b691b8a71da867de549c92508b12ece73a83d176b6b  GTK 源码包
+```
+
+验证证据：
+
+- `build/qt-final-package-qt3.log` / `build/qt-final-package-gtk2.log`：独立媒体库、中文空格暂存目录、系统 PATH 下的媒体/剪辑/导出验收通过；测试程序与临时 NASA 图未进入运行 ZIP。
+- `build/qt-final-artifacts-check2.json`：四个 ZIP 的 CRC 和外层 SHA-256、Qt 2,110 / GTK 3,215 个文件级 SHA-256、源码清单及对应包覆盖通过；未发现 `libjbig`、x264/x265、MSYS runtime 或测试程序。Qt 清单含 56 个运行包、3 个 Qt 对应源包及 52 个其余唯一 MSYS2 源包；GTK 为 62 个运行包及 61 个唯一对应源包。两者均附 6 个固定媒体/接口源码归档及 MLT 补丁。
+- `build/qt-final-archive-verification-9645c40/verification.log`：最终 Qt ZIP 全新解压，在系统 PATH 下通过格式检查、原生 Windows 窗口播放、MCP effects、auto_edit、核心/MCP analysis、真实 Whisper captions 与临时更新替换/启动；包内 EXE 哈希等于本次构建。
+- 真实 Whisper 首词为源时间 1.384 秒，HTTP/stdio 字幕改词、隐藏、保存/移除、跨进程缓存与同大小同时间戳替换失效均通过；外部 CLI/模型未分发。auto_edit 复验包含实际画面和音频导出、单步撤销、文档/修订冲突与取消。
+- `build/qt-final-shortcut-test.log`、`build/qt-final-shortcut-package-test.log`：源码脚本和最终包内脚本在临时目录创建/核对/撤销 Qt 快捷方式通过，未改用户真实开始菜单。`build/qt-final-verifier-checks.log`：损坏哈希和越界清单拒绝通过。`build/qt-final-translations-check.log`：1,394 条翻译占位符/过滤器/复数检查通过。
+
+上述证据和媒体配置副本集中在 `build/qt-final-evidence/`，不是远端 artifact 或干净系统结果。归档内 `Editroom-source.zip` 的 Git 注释提交与 `BUILD-REVISION.txt` 一致；最终报告补记提交不改变运行/源码候选身份。
 
 ### 复现命令（MSYS2 UCRT64）
 
@@ -79,11 +110,24 @@ ctest --test-dir build/release --no-tests=error --output-on-failure
 EDITROOM_PLAY_STOP_CYCLES=200 ctest --test-dir build/release -R '^editroom_qt_scrubbing_test$' --output-on-failure
 bash scripts/windows/package-windows.sh build/release build/windows-deps dist/qt local
 bash scripts/windows/package-windows.sh build/release build/windows-deps dist/gtk local gtk
+python scripts/windows/verify-release-artifacts.py dist/qt dist/gtk
+```
+
+本机实际打包使用 `build/qt-final-release`、`build/windows-pipeline-hdr-deps`、输出 `build/qt-final-dist-9645c40/qt` / `gtk`、标签 `dev-9645c40`。最终 Qt ZIP 复验命令（PowerShell 7，三个语音参数省略时不做真实 Whisper）：
+
+```powershell
+pwsh -File scripts/windows/verify-qt-archive.ps1 `
+  -Archive build/qt-final-dist-9645c40/qt/Editroom-dev-9645c40-windows-qt-x64.zip `
+  -BuildDirectory build/qt-final-release `
+  -OutputDirectory build/qt-final-archive-verification-9645c40 `
+  -SpeechCli build/whisper-fixture/whisper-b5907/Release/whisper-cli.exe `
+  -SpeechModel build/whisper-fixture/ggml-tiny.en-q5_1.bin `
+  -SpeechFixture 'build/whisper-fixture/延时英语.mp4'
 ```
 
 `ER_TEST_FIXTURE_FFMPEG` 只用系统开发 FFmpeg 的 GPL 编码器合成 H.264/HEVC B 帧/长 GOP 夹具，不部署、不链接到应用。所有实际应用、导出和便携检查仍使用独立发行库。可选真实 Whisper 三个配置项见 [Windows 构建说明](../scripts/windows/README.md)，CLI/模型不进入发行包。
 
-## CI 和 GitHub Release
+## 待 Actions 恢复后验证
 
 本批手动 `gh workflow run windows-ci.yml --ref main` 返回 **HTTP 422: Actions has been disabled for this repository**，push 也未产生本次 run。已报告协调者，未改仓库设置。以下仅是历史绿灯，不是 `70856f3` / `5ba514d` / `bab1d58` 或发行材料提交的证据：
 
@@ -93,19 +137,28 @@ bash scripts/windows/package-windows.sh build/release build/windows-deps dist/gt
 
 tag `v*` 触发工作流已具备双前端构建、完整 CTest、200 次启停、便携测试、最终 ZIP 复验、源码归档、SHA-256 和 draft Release 附件；仅通过 `actionlint` 不能当作工作流运行成功。未获得本次双 job 与 Release 证据前不发布正式版；恢复 Actions 后由 owner 选择版本 tag 并运行，不能用手工上传本地 ZIP 冒充远端构建产物。
 
+协调者已决定继续本地发行收尾，Actions 恢复由 owner 处理，不把远端阻塞当作取消本地交付。恢复后的明确待办：
+
+- 对 `bab1d58` 及之后的最终 `main` 提交运行 `windows-ci.yml`，取得 C/GTK、Qt 两个 job 的新绿灯、源码 SHA、完整测试和 200 次启停证据；旧 run 不复用。
+- 手动预演 `windows-release.yml` 后，用 owner 选定的 `v*` tag 验证远端独立媒体构建、双前端便携测试、最终运行/源码 ZIP 检查、最终 Qt ZIP 复验、artifact 与草稿附件；核对 tag SHA、包内 `BUILD-REVISION.txt` 和四个 ZIP 的 SHA-256。
+- 将新 Actions run、artifact 和 draft Release 链接补入本报告，再由 owner 完成干净系统、设备及许可复核后决定发布。
+
+`windows-ci.yml` 已有 `windows-ci-${{ github.ref }}` concurrency 组和 `cancel-in-progress: true`，取消同分支旧 run。路径过滤与 MLT 缓存属于可选节约措施，本批没有引入新的未验证缓存键/依赖复用风险。
+
 ## 许可证、源码与入口
 
 - 许可证专文：[windows-licenses.md](windows-licenses.md)；包内 `licenses/README.md`、`msys2-runtime-packages.tsv`、各许可原文。
 - 对应源码 ZIP：应用提交源码、Qt 对应上游/配方/补丁、其余 MSYS2 运行依赖源包、FFmpeg/MLT/Kvazaar/libtiff/NVENC/AMF 固定源码与配置、MLT 补丁、BSD 人脸检测器。Qt 上游 tar 与 `.SRCINFO` 核对；其他归档哈希记录本次身份，不宣称逐位重现所有依赖。
 - Qt 启动：根目录 `Editroom.cmd` → `bin/editroom_qt.exe`；命令行/MCP 可直接用 EXE。GTK 参考包保留 `bin/editroom.exe`；Swift 的 Xcode scheme、release/publish 脚本与代码未替换。
 - 开始菜单采用便携包的显式 `editroom-shortcut.ps1`，当前用户快捷方式直接指向 Qt；不自动注册、不需管理员、拒绝覆盖别的安装，`-Remove` 可撤销。临时目录的创建/幂等/冲突/WhatIf/删除测试通过，真实开始菜单/Explorer 点击仍由 owner 实测；本批不提供 MSI。
+- Qt 实际插件包括 `platforms/qwindows.dll`、imageformats 的 GIF/ICO/JPEG、Schannel/certificate-only TLS、networkinformation 和 generic 插件；Quick Controls 样式随 QML 模块部署，含 Basic、Fusion、FluentWinUI3、Windows 等。应用不使用 Qt Widgets，不凭空要求 Widgets 的 `styles/` DLL；实际文件以 `FILE-SHA256SUMS.txt` 为准。
 - 运行 ZIP 附 `BUILD-REVISION.txt` 与文件级 `FILE-SHA256SUMS.txt`；同次运行/源码四个 ZIP 的 SHA-256 汇总独立保存。
 - Qt 翻译目录的 MSYS2 许可元数据与上游默认 `licenseRule.json` 不同，二者和对应源码均原样附上；owner 正式发布前必须复核，不把翻译许可差异伪装成已解决的 LGPL 结论。
 
 ## owner：干净 Windows 11 x64 验收步骤（尚未执行）
 
 1. 在无 MSYS2、Qt SDK、FFmpeg、GCC、Whisper 的新 Windows 11 x64 VM 或实机记录 OS、GPU/驱动、音频设备、显示缩放。仅下载本次运行 ZIP、对应源码与清单；用 `Get-FileHash -Algorithm SHA256` 核对。Windows N 单独验证 Media Feature Pack 缺失时的提示及安装后行为。
-2. 解压到含中文和空格的用户可写目录，双击 `Editroom.cmd`。确认 Qt Windows 平台插件、QML 和中英翻译可用；不修改系统 PATH、不复制开发机 DLL、不关闭 SmartScreen。移动整个目录到另一位置后再次启动。
+2. 解压到含中文和空格的用户可写目录，双击 `Editroom.cmd`。确认 Qt Windows 平台插件、QML 和中英翻译可用；不修改系统 PATH、不复制开发机 DLL、不关闭 SmartScreen。可选运行 `editroom-shortcut.ps1`，从开始菜单实际打开 Qt 后用 `-Remove` 撤销；移动整个目录到另一位置后再次启动并按需重建快捷方式。
 3. 通过系统文件对话框及 Explorer 拖放导入真实含音频 H.264/HEVC/VFR/长 GOP/4K 素材；双轨切分、首尾修剪、跨轨移动、撤销重做；系统颜色对话框、100/150/200% DPI、多显示器、键盘焦点和辅助功能逐项记录。
 4. 保存 `.room` 与 `.cutplay`，退出重开；复制工程及素材到新目录/真实跨卷、测试离线提示和重定位。使用可选 `editroom-open-with.ps1` 添加当前用户打开方式，再从 Explorer 打开、验证激活/转发并用 `-Unregister` 移除；不抢占系统默认关联。
 5. 开启 MCP，以真实客户端调用导入、效果、分析、auto_edit、历史和导出；在后台分析期间编辑/换工程/取消，确认不覆盖新编辑。外部 Whisper 另测未配置、配置后转写和字幕改词，不将模型纳入包。
