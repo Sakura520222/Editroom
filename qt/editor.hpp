@@ -31,6 +31,9 @@ class QtMediaWatch;
 class QtAudioAnalysis;
 class QtSourcePreview;
 class QtMcp;
+#ifdef Q_OS_WIN
+class MagicController;
+#endif
 class SceneLibrary;
 struct SceneEntry;
 class QtWorkspaceRecovery;
@@ -126,6 +129,10 @@ class EditorController final : public QObject {
                NOTIFY playbackProxiesChanged FINAL)
     Q_PROPERTY(QString viewIdentity READ viewIdentity CONSTANT FINAL)
     Q_PROPERTY(bool mcpEnabled READ mcpEnabled NOTIFY mcpChanged FINAL)
+#ifdef Q_OS_WIN
+    Q_MOC_INCLUDE("magic_controller.hpp")
+    Q_PROPERTY(MagicController *magic READ magic CONSTANT FINAL)
+#endif
     Q_PROPERTY(bool autosaveEnabled READ autosaveEnabled NOTIFY autosaveChanged FINAL)
     Q_PROPERTY(QtTranscription *transcription READ transcription CONSTANT FINAL)
     Q_PROPERTY(QUrl transcriptionCli READ transcriptionCli NOTIFY transcriptionRuntimeChanged FINAL)
@@ -186,6 +193,9 @@ public:
     bool playbackProxiesEnabled() const;
     QString viewIdentity() const;
     bool mcpEnabled() const;
+#ifdef Q_OS_WIN
+    MagicController *magic();
+#endif
     QUrl mcpEndpoint() const;
     bool autosaveEnabled() const;
     QStringList recentProjects() const;
@@ -306,6 +316,9 @@ Q_SIGNALS:
 
 private:
     friend class QtMcp;
+#ifdef Q_OS_WIN
+    friend class MagicController;
+#endif
     friend class EditorSessions;
     struct Snapshot {
         Project project;
@@ -435,6 +448,9 @@ private:
     bool m_previewBusy = false;
     bool m_foreground = true;
     std::shared_ptr<QtMcp> m_mcp;
+#ifdef Q_OS_WIN
+    std::unique_ptr<MagicController> m_magic;
+#endif
     std::unique_ptr<SceneLibrary> m_scenes;
     std::unique_ptr<QtWorkspaceRecovery> m_workspace;
     std::unique_ptr<QtTranscription> m_transcription;

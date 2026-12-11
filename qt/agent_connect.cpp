@@ -337,6 +337,20 @@ QList<Client> discover()
                 foundCli(u"codex.exe"_s, fileIn(local, u"Programs/OpenAI/Codex/bin/codex.exe"_s))}};
 }
 
+QString nativeCli(Kind kind)
+{
+    const auto program = kind == Kind::ClaudeCode ? u"claude.exe"_s : u"codex.exe"_s;
+    if (kind == Kind::ClaudeDesktop)
+        return {};
+    const auto path = QStandardPaths::findExecutable(program);
+    if (!path.isEmpty())
+        return path;
+    const auto fallback = kind == Kind::ClaudeCode
+        ? fileIn(QDir::homePath(), u".local/bin/claude.exe"_s)
+        : fileIn(qEnvironmentVariable("LOCALAPPDATA"), u"Programs/OpenAI/Codex/bin/codex.exe"_s);
+    return QFileInfo(fallback).isExecutable() ? fallback : QString{};
+}
+
 QString name(Kind kind)
 {
     switch (kind) {

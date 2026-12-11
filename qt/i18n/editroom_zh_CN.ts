@@ -1792,6 +1792,290 @@
         </message>
     </context>
     <context>
+        <name>MagicController</name>
+        <message>
+            <location filename="../magic_controller.cpp" line="124"></location>
+            <source>The provider stopped responding. Draft discarded.</source>
+            <translation>提供方停止响应，草稿已丢弃。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="132"></location>
+            <location filename="../magic_controller.cpp" line="312"></location>
+            <location filename="../magic_controller.cpp" line="319"></location>
+            <location filename="../magic_controller.cpp" line="325"></location>
+            <location filename="../magic_controller.cpp" line="419"></location>
+            <source>The provider configuration could not be read safely.</source>
+            <translation>无法安全读取提供方配置。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="139"></location>
+            <source>The request could not be sent to the provider.</source>
+            <translation>无法向提供方发送请求。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="154"></location>
+            <source>The provider executable could not be started.</source>
+            <translation>无法启动提供方程序。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="158"></location>
+            <location filename="../magic_controller.cpp" line="441"></location>
+            <location filename="../magic_controller.cpp" line="483"></location>
+            <location filename="../magic_controller.cpp" line="506"></location>
+            <location filename="../magic_controller.cpp" line="605"></location>
+            <source>The original project changed. Draft discarded.</source>
+            <translation>原工程已变更，草稿已丢弃。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="171"></location>
+            <source>The draft frame could not be rendered.</source>
+            <translation>无法渲染草稿画面。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="198"></location>
+            <source>Local Quick Edit uses the existing automatic recipe.</source>
+            <translation>本地快速剪辑沿用现有的自动剪辑规则。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="211"></location>
+            <source>Wait for the current import to finish.</source>
+            <translation>请等待当前导入完成。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="215"></location>
+            <source>Enter an editing request.</source>
+            <translation>请输入剪辑请求。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="221"></location>
+            <source>Choose a valid model name and reasoning effort.</source>
+            <translation>请选择有效的模型名和推理强度。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="242"></location>
+            <source>Wait for the previous provider process to stop.</source>
+            <translation>请等待上一个提供方进程结束。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="253"></location>
+            <source>The native %1 CLI was not found.</source>
+            <translation>未找到 Windows 原生 %1 CLI。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="259"></location>
+            <source>A temporary Magic working directory could not be created.</source>
+            <translation>无法创建 Magic 临时目录。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="263"></location>
+            <source>Checking %1 capability and sign-in…</source>
+            <translation>正在检查 %1 的功能与登录状态…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="286"></location>
+            <source>The provider sent an oversized response. Draft discarded.</source>
+            <translation>提供方的响应过大，草稿已丢弃。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="330"></location>
+            <source>Codex already has a server named editroom_magic. Draft not started.</source>
+            <translation>Codex 已有名为 editroom_magic 的服务器，草稿未启动。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="351"></location>
+            <source>Claude Code is editing the draft…</source>
+            <translation>Claude Code 正在编辑草稿…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="363"></location>
+            <source>Codex is editing the draft…</source>
+            <translation>Codex 正在编辑草稿…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="386"></location>
+            <source>This provider does not support the required streaming CLI options.</source>
+            <translation>当前提供方不支持所需的流式命令行选项。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="399"></location>
+            <source>Sign in to %1 outside Editroom, then try again.</source>
+            <translation>请在 Editroom 之外登录 %1 后重试。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="400"></location>
+            <source>Could not check the provider sign-in status.</source>
+            <translation>无法检查提供方的登录状态。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="412"></location>
+            <source>%1 is available and signed in.</source>
+            <translation>%1 可用且已登录。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="431"></location>
+            <source>The provider is signed out. Draft discarded.</source>
+            <translation>提供方已退出登录，草稿已丢弃。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="432"></location>
+            <source>The provider did not finish successfully. Draft discarded.</source>
+            <translation>提供方未成功完成，草稿已丢弃。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="454"></location>
+            <source>Preparing a local draft…</source>
+            <translation>正在生成本地草稿…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="454"></location>
+            <source>%1 is working on the draft…</source>
+            <translation>%1 正在处理草稿…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="464"></location>
+            <source>The local draft could not be started.</source>
+            <translation>无法启动本地草稿。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="473"></location>
+            <source>The private Magic session could not be started.</source>
+            <translation>无法启动 Magic 私有会话。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="512"></location>
+            <source>The edit did not change the project.</source>
+            <translation>此次处理未改变工程。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="517"></location>
+            <source>Review the draft before applying it.</source>
+            <translation>应用前请预览草稿。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="564"></location>
+            <source>Magic stopped. No edits were applied.</source>
+            <translation>已停止 Magic，未应用任何剪辑。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="613"></location>
+            <source>The draft has invalid clips. No edits were applied.</source>
+            <translation>草稿含有无效片段，未应用任何剪辑。</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="620"></location>
+            <source>Magic draft applied</source>
+            <translation>已应用 Magic 草稿</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="622"></location>
+            <source>Magic draft applied as one edit.</source>
+            <translation>已应用 Magic 草稿，可以一次撤销。</translation>
+        </message>
+    </context>
+    <context>
+        <name>MagicDialog</name>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="15"></location>
+            <source>Magic</source>
+            <translation>Magic</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="36"></location>
+            <source>Editing provider</source>
+            <translation>剪辑提供方</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="37"></location>
+            <source>Local Quick Edit</source>
+            <translation>本地快速剪辑</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="48"></location>
+            <source>Model name</source>
+            <translation>模型名称</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="49"></location>
+            <source>Model name (optional)</source>
+            <translation>模型名称（可选）</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="54"></location>
+            <source>Reasoning effort</source>
+            <translation>推理强度</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="58"></location>
+            <source>Default effort</source>
+            <translation>默认强度</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="59"></location>
+            <source>Low effort</source>
+            <translation>低强度</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="60"></location>
+            <source>Medium effort</source>
+            <translation>中等强度</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="61"></location>
+            <source>High effort</source>
+            <translation>高强度</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="73"></location>
+            <source>Editing request</source>
+            <translation>剪辑请求</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="74"></location>
+            <source>Describe the edit</source>
+            <translation>描述想要的剪辑</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="91"></location>
+            <source>Draft preview</source>
+            <translation>草稿预览</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="97"></location>
+            <source>Draft clips (%1)</source>
+            <translation>草稿片段（%1）</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="103"></location>
+            <source>Preview time</source>
+            <translation>预览时间</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="130"></location>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="130"></location>
+            <source>Discard draft</source>
+            <translation>丢弃草稿</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="130"></location>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="137"></location>
+            <source>Apply draft</source>
+            <translation>应用草稿</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="137"></location>
+            <source>Prepare draft</source>
+            <translation>生成草稿</translation>
+        </message>
+    </context>
+    <context>
         <name>Main</name>
         <message>
             <location filename="../qml/Main.qml" line="165"></location>
@@ -2473,6 +2757,11 @@
             <location filename="../qml/Main.qml" line="1456"></location>
             <source>Keep Changes and Quit</source>
             <translation>保留更改并退出</translation>
+        </message>
+        <message>
+            <location filename="../qml/Main.qml" line="769"></location>
+            <source>Magic</source>
+            <translation>Magic</translation>
         </message>
     </context>
     <context>

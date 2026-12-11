@@ -1,11 +1,15 @@
 #include "editor.hpp"
 #include "language.hpp"
+#ifdef Q_OS_WIN
+#include "magic_controller.hpp"
+#endif
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -28,6 +32,19 @@ void settle()
         QThread::msleep(2);
     }
 }
+
+#ifdef Q_OS_WIN
+bool waitFor(const auto &ready)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!ready() && timer.elapsed() < 8000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 15);
+        QThread::msleep(2);
+    }
+    return ready();
+}
+#endif
 
 QJsonArray inspect(QQuickItem *root)
 {
@@ -115,6 +132,33 @@ int verifyTranslatedUi(QQuickWindow *window, UiLanguage &language, EditorControl
             capture(name);
             ok &= QMetaObject::invokeMethod(dialog, "close");
         }
+#ifdef Q_OS_WIN
+        auto *magicButton = window->findChild<QObject *>(QStringLiteral("magicToolButton"));
+        auto *magicDialog = window->findChild<QObject *>(QStringLiteral("magicDialog"));
+        auto *prepare = window->findChild<QObject *>(QStringLiteral("magicRun"));
+        auto *preview = window->findChild<QObject *>(QStringLiteral("magicPreview"));
+        const auto photo = settings.filePath(QStringLiteral("magic-preview.png"));
+        QImage fixture(160, 90, QImage::Format_RGB32);
+        fixture.fill(Qt::red);
+        if (magicButton && magicDialog && prepare && preview && fixture.save(photo)) {
+            editor.importMedia({QUrl::fromLocalFile(photo)});
+            ok &= waitFor([&] { return !editor.importing() && editor.assets().size() == 1; });
+            ok &= QMetaObject::invokeMethod(magicButton, "clicked");
+            settle();
+            ok &= magicDialog->property("visible").toBool();
+            ok &= QMetaObject::invokeMethod(prepare, "clicked");
+            ok &= waitFor([&] { return editor.magic()->phase() == MagicController::Review &&
+                preview->property("status").toInt() == 1; }); // QML Image.Ready
+            ok &= editor.duration() == 0 && editor.undoSteps() == 0;
+            capture(QStringLiteral("magicDraft"));
+            ok &= QMetaObject::invokeMethod(magicDialog, "close");
+            settle();
+            ok &= editor.magic()->phase() == MagicController::Idle && editor.duration() == 0;
+            editor.newProject();
+        } else {
+            ok = false;
+        }
+#endif
         auto *properties = window->findChild<QObject *>(QStringLiteral("clipPropertiesDialog"));
         auto *tabs = window->findChild<QObject *>(QStringLiteral("clipPropertiesTabs"));
         auto *scroll = window->findChild<QObject *>(QStringLiteral("clipPropertiesScroll"));

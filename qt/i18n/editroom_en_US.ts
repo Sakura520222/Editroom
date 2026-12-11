@@ -1793,6 +1793,290 @@
         </message>
     </context>
     <context>
+        <name>MagicController</name>
+        <message>
+            <location filename="../magic_controller.cpp" line="124"></location>
+            <source>The provider stopped responding. Draft discarded.</source>
+            <translation>The provider stopped responding. Draft discarded.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="132"></location>
+            <location filename="../magic_controller.cpp" line="312"></location>
+            <location filename="../magic_controller.cpp" line="319"></location>
+            <location filename="../magic_controller.cpp" line="325"></location>
+            <location filename="../magic_controller.cpp" line="419"></location>
+            <source>The provider configuration could not be read safely.</source>
+            <translation>The provider configuration could not be read safely.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="139"></location>
+            <source>The request could not be sent to the provider.</source>
+            <translation>The request could not be sent to the provider.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="154"></location>
+            <source>The provider executable could not be started.</source>
+            <translation>The provider executable could not be started.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="158"></location>
+            <location filename="../magic_controller.cpp" line="441"></location>
+            <location filename="../magic_controller.cpp" line="483"></location>
+            <location filename="../magic_controller.cpp" line="506"></location>
+            <location filename="../magic_controller.cpp" line="605"></location>
+            <source>The original project changed. Draft discarded.</source>
+            <translation>The original project changed. Draft discarded.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="171"></location>
+            <source>The draft frame could not be rendered.</source>
+            <translation>The draft frame could not be rendered.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="198"></location>
+            <source>Local Quick Edit uses the existing automatic recipe.</source>
+            <translation>Local Quick Edit uses the existing automatic recipe.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="211"></location>
+            <source>Wait for the current import to finish.</source>
+            <translation>Wait for the current import to finish.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="215"></location>
+            <source>Enter an editing request.</source>
+            <translation>Enter an editing request.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="221"></location>
+            <source>Choose a valid model name and reasoning effort.</source>
+            <translation>Choose a valid model name and reasoning effort.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="242"></location>
+            <source>Wait for the previous provider process to stop.</source>
+            <translation>Wait for the previous provider process to stop.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="253"></location>
+            <source>The native %1 CLI was not found.</source>
+            <translation>The native %1 CLI was not found.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="259"></location>
+            <source>A temporary Magic working directory could not be created.</source>
+            <translation>A temporary Magic working directory could not be created.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="263"></location>
+            <source>Checking %1 capability and sign-in…</source>
+            <translation>Checking %1 capability and sign-in…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="286"></location>
+            <source>The provider sent an oversized response. Draft discarded.</source>
+            <translation>The provider sent an oversized response. Draft discarded.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="330"></location>
+            <source>Codex already has a server named editroom_magic. Draft not started.</source>
+            <translation>Codex already has a server named editroom_magic. Draft not started.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="351"></location>
+            <source>Claude Code is editing the draft…</source>
+            <translation>Claude Code is editing the draft…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="363"></location>
+            <source>Codex is editing the draft…</source>
+            <translation>Codex is editing the draft…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="386"></location>
+            <source>This provider does not support the required streaming CLI options.</source>
+            <translation>This provider does not support the required streaming CLI options.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="399"></location>
+            <source>Sign in to %1 outside Editroom, then try again.</source>
+            <translation>Sign in to %1 outside Editroom, then try again.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="400"></location>
+            <source>Could not check the provider sign-in status.</source>
+            <translation>Could not check the provider sign-in status.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="412"></location>
+            <source>%1 is available and signed in.</source>
+            <translation>%1 is available and signed in.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="431"></location>
+            <source>The provider is signed out. Draft discarded.</source>
+            <translation>The provider is signed out. Draft discarded.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="432"></location>
+            <source>The provider did not finish successfully. Draft discarded.</source>
+            <translation>The provider did not finish successfully. Draft discarded.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="454"></location>
+            <source>Preparing a local draft…</source>
+            <translation>Preparing a local draft…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="454"></location>
+            <source>%1 is working on the draft…</source>
+            <translation>%1 is working on the draft…</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="464"></location>
+            <source>The local draft could not be started.</source>
+            <translation>The local draft could not be started.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="473"></location>
+            <source>The private Magic session could not be started.</source>
+            <translation>The private Magic session could not be started.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="512"></location>
+            <source>The edit did not change the project.</source>
+            <translation>The edit did not change the project.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="517"></location>
+            <source>Review the draft before applying it.</source>
+            <translation>Review the draft before applying it.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="564"></location>
+            <source>Magic stopped. No edits were applied.</source>
+            <translation>Magic stopped. No edits were applied.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="613"></location>
+            <source>The draft has invalid clips. No edits were applied.</source>
+            <translation>The draft has invalid clips. No edits were applied.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="620"></location>
+            <source>Magic draft applied</source>
+            <translation>Magic draft applied</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="622"></location>
+            <source>Magic draft applied as one edit.</source>
+            <translation>Magic draft applied as one edit.</translation>
+        </message>
+    </context>
+    <context>
+        <name>MagicDialog</name>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="15"></location>
+            <source>Magic</source>
+            <translation>Magic</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="36"></location>
+            <source>Editing provider</source>
+            <translation>Editing provider</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="37"></location>
+            <source>Local Quick Edit</source>
+            <translation>Local Quick Edit</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="48"></location>
+            <source>Model name</source>
+            <translation>Model name</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="49"></location>
+            <source>Model name (optional)</source>
+            <translation>Model name (optional)</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="54"></location>
+            <source>Reasoning effort</source>
+            <translation>Reasoning effort</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="58"></location>
+            <source>Default effort</source>
+            <translation>Default effort</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="59"></location>
+            <source>Low effort</source>
+            <translation>Low effort</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="60"></location>
+            <source>Medium effort</source>
+            <translation>Medium effort</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="61"></location>
+            <source>High effort</source>
+            <translation>High effort</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="73"></location>
+            <source>Editing request</source>
+            <translation>Editing request</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="74"></location>
+            <source>Describe the edit</source>
+            <translation>Describe the edit</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="91"></location>
+            <source>Draft preview</source>
+            <translation>Draft preview</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="97"></location>
+            <source>Draft clips (%1)</source>
+            <translation>Draft clips (%1)</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="103"></location>
+            <source>Preview time</source>
+            <translation>Preview time</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="130"></location>
+            <source>Stop</source>
+            <translation>Stop</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="130"></location>
+            <source>Discard draft</source>
+            <translation>Discard draft</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="130"></location>
+            <source>Close</source>
+            <translation>Close</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="137"></location>
+            <source>Apply draft</source>
+            <translation>Apply draft</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="137"></location>
+            <source>Prepare draft</source>
+            <translation>Prepare draft</translation>
+        </message>
+    </context>
+    <context>
         <name>Main</name>
         <message>
             <location filename="../qml/Main.qml" line="165"></location>
@@ -2475,6 +2759,11 @@
             <location filename="../qml/Main.qml" line="1456"></location>
             <source>Keep Changes and Quit</source>
             <translation>Keep Changes and Quit</translation>
+        </message>
+        <message>
+            <location filename="../qml/Main.qml" line="769"></location>
+            <source>Magic</source>
+            <translation>Magic</translation>
         </message>
     </context>
     <context>

@@ -149,6 +149,7 @@
 
 - [Windows Qt MCP 逐工具验收](qt-mcp-contract.md)记录 44 项公开工具、两种传输、已复验场景及剩余差异。
 - [Windows 外部代理连接](qt-agent-connect.md)记录 Claude Desktop、Claude Code 与 Codex 的配置位置、传输、移动和断开行为。
+- [Windows Magic 草稿](qt-magic.md)记录临时 Claude Code/Codex 会话、Local Quick Edit、预演和一键撤销边界。
 
 - [ ] **工具契约**。以 [`MCPTools`](../Editroom/MCP/MCPTools.swift#L57) 和 [`moreTools`](../Editroom/MCP/MCPTools.swift#L907) 为清单，把工具名、参数类型、默认值、错误和结构化响应作为测试夹具。覆盖项目和媒体读取、导入、下载、转写和搜索、接触表及取帧、手工剪辑和效果、轨道与序列、标记范围、字幕、播放和历史、自动剪辑、保存和导出状态。测试窗口操作和工具调用操作的是同一份项目状态。
 - [ ] **IPC 与连接**。用 [`MCPServer`](../Editroom/MCP/MCPServer.swift) 和 [`MCPBridge`](../Editroom/MCP/MCPBridge.swift) 对照 localhost HTTP `127.0.0.1:47920/mcp`、标准输入输出 `--mcp`、握手、会话、客户端身份、连接开关、端口占用、多实例和单独 Magic 会话。通过 C17 本地服务器和桥接进程实现。保留 [`AgentConnect`](../Editroom/MCP/AgentConnect.swift) 的 Claude Desktop、Claude Code 和 ChatGPT/Codex 连接、断开和已连接状态，Windows 适配器核对实际客户端的路径及配置格式。检查现有配置合并、可撤销断开和程序目录搬迁后的桥接。

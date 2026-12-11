@@ -765,6 +765,13 @@ ApplicationWindow {
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                 spacing: 8
                 CommandButton {
+                    objectName: "magicToolButton"
+                    text: qsTr("Magic")
+                    visible: Qt.platform.os === "windows"
+                    enabled: !window.backend.importing
+                    onClicked: if (magicPanel.item) magicPanel.item.openFor(window.backend.magic)
+                }
+                CommandButton {
                     text: window.backend.exportQueue.pendingCount > 0
                             ? qsTr("Exports (%1)").arg(window.backend.exportQueue.pendingCount + 1)
                             : qsTr("Exports")
@@ -784,6 +791,12 @@ ApplicationWindow {
             languageSettings: typeof uiLanguage !== "undefined" ? uiLanguage : null
             backend: window.backend
         }
+    }
+
+    Loader {
+        id: magicPanel
+        active: Qt.platform.os === "windows"
+        sourceComponent: MagicDialog { parent: Overlay.overlay }
     }
 
     footer: ToolBar {

@@ -1,6 +1,7 @@
 #include "editor.hpp"
 #ifdef Q_OS_WIN
 #include "agent_connect.hpp"
+#include "magic_controller.hpp"
 #endif
 #include "scene_library.hpp"
 #include "audio_analysis.hpp"
@@ -267,6 +268,9 @@ void EditorController::startPreviewWorker()
 
 EditorController::~EditorController()
 {
+#ifdef Q_OS_WIN
+    m_magic.reset();
+#endif
     m_foreground = false;
     invalidateScrubAudio();
     m_scrubAudioJob.waitForFinished();
@@ -1470,6 +1474,15 @@ bool EditorController::mcpEnabled() const
 {
     return m_mcp->port() != 0;
 }
+
+#ifdef Q_OS_WIN
+MagicController *EditorController::magic()
+{
+    if (!m_magic)
+        m_magic = std::make_unique<MagicController>(*this);
+    return m_magic.get();
+}
+#endif
 
 QUrl EditorController::mcpEndpoint() const
 {

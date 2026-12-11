@@ -711,3 +711,55 @@ Refresh clients	刷新客户端
 Update path	更新路径
 Connect	连接
 Disconnect	断开
+%1 is available and signed in.	%1 可用且已登录。
+%1 is working on the draft…	%1 正在处理草稿…
+A temporary Magic working directory could not be created.	无法创建 Magic 临时目录。
+Apply draft	应用草稿
+Checking %1 capability and sign-in…	正在检查 %1 的功能与登录状态…
+Choose a valid model name and reasoning effort.	请选择有效的模型名和推理强度。
+Claude Code is editing the draft…	Claude Code 正在编辑草稿…
+Codex is editing the draft…	Codex 正在编辑草稿…
+Could not check the provider sign-in status.	无法检查提供方的登录状态。
+Default effort	默认强度
+Describe the edit	描述想要的剪辑
+Discard draft	丢弃草稿
+Draft clips (%1)	草稿片段（%1）
+Draft preview	草稿预览
+Editing provider	剪辑提供方
+Editing request	剪辑请求
+Enter an editing request.	请输入剪辑请求。
+High effort	高强度
+Local Quick Edit	本地快速剪辑
+Local Quick Edit uses the existing automatic recipe.	本地快速剪辑沿用现有的自动剪辑规则。
+Low effort	低强度
+Magic	Magic
+Magic draft applied	已应用 Magic 草稿
+Magic draft applied as one edit.	已应用 Magic 草稿，可以一次撤销。
+Magic stopped. No edits were applied.	已停止 Magic，未应用任何剪辑。
+Medium effort	中等强度
+Model name	模型名称
+Model name (optional)	模型名称（可选）
+Prepare draft	生成草稿
+Preparing a local draft…	正在生成本地草稿…
+Preview time	预览时间
+Reasoning effort	推理强度
+Review the draft before applying it.	应用前请预览草稿。
+Sign in to %1 outside Editroom, then try again.	请在 Editroom 之外登录 %1 后重试。
+Stop	停止
+The draft frame could not be rendered.	无法渲染草稿画面。
+The draft has invalid clips. No edits were applied.	草稿含有无效片段，未应用任何剪辑。
+The edit did not change the project.	此次处理未改变工程。
+The local draft could not be started.	无法启动本地草稿。
+The native %1 CLI was not found.	未找到 Windows 原生 %1 CLI。
+The original project changed. Draft discarded.	原工程已变更，草稿已丢弃。
+The private Magic session could not be started.	无法启动 Magic 私有会话。
+The provider did not finish successfully. Draft discarded.	提供方未成功完成，草稿已丢弃。
+The provider executable could not be started.	无法启动提供方程序。
+The provider is signed out. Draft discarded.	提供方已退出登录，草稿已丢弃。
+The provider sent an oversized response. Draft discarded.	提供方的响应过大，草稿已丢弃。
+The provider stopped responding. Draft discarded.	提供方停止响应，草稿已丢弃。
+The request could not be sent to the provider.	无法向提供方发送请求。
+This provider does not support the required streaming CLI options.	当前提供方不支持所需的流式命令行选项。
+Wait for the previous provider process to stop.	请等待上一个提供方进程结束。
+The provider configuration could not be read safely.	无法安全读取提供方配置。
+Codex already has a server named editroom_magic. Draft not started.	Codex 已有名为 editroom_magic 的服务器，草稿未启动。

@@ -17,6 +17,7 @@ struct Client {
 };
 
 QList<Client> discover();
+QString nativeCli(Kind kind);
 QString name(Kind kind);
 State status(const Client &client, const QString &executable);
 bool change(const Client &client, const QString &executable, quint16 activePort, bool enabled, QString &error);
