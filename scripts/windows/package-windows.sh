@@ -404,8 +404,10 @@ done
 
 (
     cd "$stage"
-    "$system32/tar.exe" --format=zip -cf - Editroom > "$runtime_archive"
-    "$system32/tar.exe" --format=zip -cf - Media-sources > "$source_archive"
+    # Relative names avoid the Unicode directory argument and keep the ZIP output
+    # seekable. The updater expects the end record at EOF, without stream padding.
+    "$system32/tar.exe" --format=zip -cf "$runtime_archive" Editroom
+    "$system32/tar.exe" --format=zip -cf "$source_archive" Media-sources
     sha256sum "$runtime_archive" "$source_archive" > SHA256SUMS.txt
 )
 mv -t "$out" -- "$stage/$runtime_archive" "$stage/$source_archive" "$stage/SHA256SUMS.txt"
