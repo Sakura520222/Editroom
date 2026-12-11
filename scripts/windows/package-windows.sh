@@ -73,6 +73,27 @@ declare -A installed
 queue=()
 owners=()
 
+download_source() {
+    local url=$1 target=$2 partial delay status
+    partial=$(mktemp "$target.part.XXXXXX") || return
+    # Native curl can lose Unicode in --output. Bash opens (and truncates) a
+    # private file on each attempt so a retry cannot append to a partial archive.
+    for delay in 0 1 2 4; do
+        if ((delay)); then
+            sleep "$delay"
+        fi
+        if curl --fail --silent --show-error --location --connect-timeout 20 --max-time 180 -- "$url" > "$partial"; then
+            mv -- "$partial" "$target"
+            return
+        else
+            status=$?
+        fi
+    done
+    rm -f -- "$partial"
+    printf 'Could not download source archive: %s\n' "$target" >&2
+    return "$status"
+}
+
 copy_binary() {
     local source=$1 target=$2
     cp -- "$source" "$target"
@@ -325,8 +346,7 @@ if [[ $frontend == qt ]]; then
         if [[ -f $cached ]]; then
             cp -- "$cached" "$archive"
         else
-            curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
-                --connect-timeout 20 --max-time 180 --output "$archive" "$url"
+            download_source "$url" "$archive"
         fi
         # Open these files through Bash. Windows tar can lose Unicode in filename arguments.
         listing=$("$system32/tar.exe" -tf - < "$archive" | tr -d '\r')
@@ -371,9 +391,7 @@ while IFS=$'\t' read -r package version licenses url; do
     [[ -f $archive ]] && continue
     cached="$media/downloads/$filename"
     if [[ ! -f $cached ]]; then
-        curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
-            --connect-timeout 20 --max-time 180 --output "$cached.part" "$url"
-        mv -- "$cached.part" "$cached"
+        download_source "$url" "$cached"
     fi
     cp -- "$cached" "$archive"
     "$system32/tar.exe" -tf - < "$archive" > /dev/null
