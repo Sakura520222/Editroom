@@ -4,6 +4,7 @@
 #include "preview.hpp"
 #include "updates.hpp"
 #include "language.hpp"
+#include "command_line.hpp"
 
 extern "C" {
 #include "audio_waveform.h"
@@ -14,6 +15,7 @@ extern "C" {
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -22,6 +24,7 @@ extern "C" {
 #include <QStandardPaths>
 #include <QTimer>
 #include <QWindow>
+#include <algorithm>
 
 #ifdef ER_UI_TESTING
 int verifyTranslatedUi(QQuickWindow *window, UiLanguage &language, EditorController &editor,
@@ -72,19 +75,20 @@ void configureMacBundleMedia()
 
 int main(int argc, char **argv)
 {
-    if (argc > 1 && QByteArrayView(argv[1]) == "--mcp")
-        return er_mcp_bridge_for_qt(argc, argv);
+    if (const auto result = runEditroomCommand(argc, argv))
+        return *result;
 #ifdef Q_OS_MACOS
     configureMacBundleMedia();
 #endif
-    if (argc > 1 && QByteArrayView(argv[1]) == "--format-check")
-        return er_format_check(argc - 2, argv + 2);
-    if (argc > 1 && QByteArrayView(argv[1]) == "--check-for-updates")
-        return er_windows_update_cli_for_edition(argc - 2, argv + 2, ER_WINDOWS_UPDATE_QT);
-
-    QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("Editroom"));
     QCoreApplication::setOrganizationName(QStringLiteral("Editroom"));
+    if (std::any_of(argv + 1, argv + argc, [](const char *arg) { return QByteArrayView(arg) == "--smoke-test"; }))
+        QStandardPaths::setTestModeEnabled(true);
+    configureGuiDiagnostics();
+    QGuiApplication app(argc, argv);
+#ifdef Q_OS_WIN
+    app.setWindowIcon(QIcon(QStringLiteral(":/editroom-brand/icon.png")));
+#endif
     UiLanguage language;
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 

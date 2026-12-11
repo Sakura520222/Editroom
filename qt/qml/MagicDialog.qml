@@ -53,6 +53,7 @@ Dialog {
             }
             ComboBox {
                 id: effort
+                objectName: "magicEffort"
                 Accessible.name: qsTr("Reasoning effort")
                 textRole: "label"
                 valueRole: "value"

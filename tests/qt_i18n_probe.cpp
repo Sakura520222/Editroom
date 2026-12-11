@@ -14,6 +14,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
@@ -68,6 +70,80 @@ QJsonArray inspect(QQuickItem *root)
     visit(visit, root);
     return failures;
 }
+
+#ifdef Q_OS_WIN
+int verifyDarkPopups(QQuickWindow *window, const QString &output)
+{
+    const auto move = [&](QQuickItem *item) {
+        const QPointF position = item->mapToScene({item->width() / 2, item->height() / 2});
+        QMouseEvent motion(QEvent::MouseMove, position, window->mapToGlobal(position.toPoint()),
+                            Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &motion);
+        settle();
+    };
+    const auto key = [&](int which) {
+        QKeyEvent press(QEvent::KeyPress, which, Qt::NoModifier);
+        QKeyEvent release(QEvent::KeyRelease, which, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &press);
+        QCoreApplication::sendEvent(window, &release);
+        settle();
+    };
+    const auto verify = [&](QObject *row, const QString &image) {
+        if (!row || !row->property("highlighted").toBool())
+            return false;
+        auto *background = row->property("background").value<QObject *>();
+        auto *label = row->property("contentItem").value<QObject *>();
+        if (!background || !label)
+            return false;
+        const auto fill = background->property("color").value<QColor>();
+        const auto text = label->property("color").value<QColor>();
+        qInfo() << image << "highlight" << fill.name() << "text" << text.name();
+        return fill.isValid() && text.isValid() && fill.lightness() < 100 && text.lightness() > 175 &&
+            window->grabWindow().save(QDir(output).filePath(image + QStringLiteral(".png")));
+    };
+    settle();
+    auto *tools = window->findChild<QObject *>(QStringLiteral("toolsMenu"));
+    auto *update = window->findChild<QQuickItem *>(QStringLiteral("toolsUpdateItem"));
+    if (!tools || !update || !QMetaObject::invokeMethod(tools, "open"))
+        return EXIT_FAILURE;
+    settle();
+    move(update);
+    const bool toolsOk = verify(update, QStringLiteral("tools-hover"));
+    QMetaObject::invokeMethod(tools, "close");
+
+    auto *magic = window->findChild<QObject *>(QStringLiteral("magicToolButton"));
+    auto *provider = window->findChild<QObject *>(QStringLiteral("magicProvider"));
+    auto *effort = window->findChild<QQuickItem *>(QStringLiteral("magicEffort"));
+    if (!magic || !provider || !effort || !QMetaObject::invokeMethod(magic, "clicked"))
+        return EXIT_FAILURE;
+    provider->setProperty("currentIndex", 2); // Show the Codex controls without running an external account probe.
+    settle();
+    auto *popup = effort->property("popup").value<QObject *>();
+    effort->forceActiveFocus(Qt::TabFocusReason);
+    key(Qt::Key_Space);
+    if (!popup || !popup->property("visible").toBool())
+        return EXIT_FAILURE;
+    settle();
+    auto *list = popup->property("contentItem").value<QObject *>();
+    const auto delegateAt = [list](int index) {
+        QQuickItem *row = nullptr;
+        if (list)
+            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, index));
+        return row;
+    };
+    auto *low = delegateAt(1);
+    if (!low)
+        return EXIT_FAILURE;
+    move(low);
+    const bool hoverOk = verify(low, QStringLiteral("magic-effort-hover"));
+    key(Qt::Key_Down);
+    qInfo() << "Magic highlighted index after Down:" << effort->property("highlightedIndex");
+    const bool keyboardOk = effort->property("highlightedIndex").toInt() == 2 &&
+        verify(delegateAt(2), QStringLiteral("magic-effort-keyboard"));
+    qInfo() << "Tools hover, Magic hover, Magic keyboard highlight:" << toolsOk << hoverOk << keyboardOk;
+    return toolsOk && hoverOk && keyboardOk ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+#endif
 }
 
 int verifyTranslatedUi(QQuickWindow *window, UiLanguage &language, EditorController &editor,
@@ -75,6 +151,10 @@ int verifyTranslatedUi(QQuickWindow *window, UiLanguage &language, EditorControl
 {
     if (!window || output.isEmpty() || !QDir().mkpath(output))
         return EXIT_FAILURE;
+#ifdef Q_OS_WIN
+    if (qEnvironmentVariableIsSet("EDITROOM_UI_CHECK_WINDOWS_POPUPS"))
+        return verifyDarkPopups(window, output);
+#endif
     QJsonArray cases;
     bool ok = true;
     const bool chinese = language.language() == QStringLiteral("zh_CN");

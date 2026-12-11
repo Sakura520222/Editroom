@@ -60,7 +60,13 @@ ApplicationWindow {
     palette.highlightedText: "white"
     palette.placeholderText: muted
     palette.mid: stroke
+    palette.light: stroke
+    palette.midlight: "#454542"
     palette.dark: base
+    palette.disabled.windowText: muted
+    palette.disabled.text: muted
+    palette.disabled.buttonText: muted
+    palette.disabled.highlightedText: muted
 
     DropArea {
         anchors.fill: parent
@@ -703,6 +709,7 @@ ApplicationWindow {
         }
         Menu {
             title: qsTr("&Tools")
+            objectName: "toolsMenu"
             MenuItem {
                 objectName: "settingsMenuItem"
                 text: qsTr("Settings…")
@@ -716,6 +723,7 @@ ApplicationWindow {
             }
             MenuItem {
                 text: qsTr("Updates…")
+                objectName: "toolsUpdateItem"
                 visible: window.updateManager !== null
                 height: visible ? implicitHeight : 0
                 onTriggered: if (updatePanel.item) updatePanel.item.open()
