@@ -81,6 +81,9 @@ gboolean er_media_play_to(ErMedia *media, double seconds, double end, int max_wi
 typedef void (*ErMediaPlaybackNotify)(gpointer user_data, gboolean frame_ready);
 gboolean er_media_play_to_notify(ErMedia *media, double seconds, double end, int max_width, int max_height,
                                  ErMediaPlaybackNotify notify, gpointer user_data, GError **error);
+gboolean er_media_play_to_monitor(ErMedia *media, double seconds, double end, int max_width, int max_height,
+                                  double volume, ErMediaPlaybackNotify notify, gpointer user_data, GError **error);
+void er_media_monitor_volume(ErMedia *media, double volume);
 /* Takes one frame and its timestamp, if available. With notifications, drain
  * the bounded queue in timestamp order. Without notifications, only the newest
  * frame is retained. Reports the end after all remaining frames are taken. */

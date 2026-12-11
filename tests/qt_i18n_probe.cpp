@@ -2,6 +2,7 @@
 #include "language.hpp"
 #ifdef Q_OS_WIN
 #include "magic_controller.hpp"
+#include "qt_magic_fixture.hpp"
 #endif
 
 #include <QCoreApplication>
@@ -115,6 +116,23 @@ int verifyTranslatedUi(QQuickWindow *window, UiLanguage &language, EditorControl
             {QStringLiteral("unwrappedOverflow"), failures}});
         ok &= saved && failures.isEmpty();
     };
+#ifdef Q_OS_WIN
+    const auto magicMedia = settings.filePath(QStringLiteral("预演 magic with audio.mp4"));
+    ok &= makeMagicAudioVideo(magicMedia);
+    const auto magicProject = settings.filePath(QStringLiteral("预演 工程.room"));
+    {
+        Project room(er_project_new());
+        auto *history = json_array_new();
+        auto *entry = json_object_new();
+        json_object_set_string_member(entry, "text", "Use @playhead");
+        json_object_set_string_member(entry, "tab", "claude");
+        json_object_set_double_member(entry, "date", 818445600);
+        json_array_add_object_element(history, entry);
+        er_project_set_magic_history(room.get(), history);
+        json_array_unref(history);
+        ok &= er_project_save(room.get(), magicProject.toUtf8().constData(), nullptr);
+    }
+#endif
     for (const QSize size : {QSize{1280, 800}, QSize{860, 560}}) {
         window->resize(size);
         capture(QStringLiteral("main"));
@@ -137,23 +155,77 @@ int verifyTranslatedUi(QQuickWindow *window, UiLanguage &language, EditorControl
         auto *magicDialog = window->findChild<QObject *>(QStringLiteral("magicDialog"));
         auto *prepare = window->findChild<QObject *>(QStringLiteral("magicRun"));
         auto *preview = window->findChild<QObject *>(QStringLiteral("magicPreview"));
-        const auto photo = settings.filePath(QStringLiteral("magic-preview.png"));
-        QImage fixture(160, 90, QImage::Format_RGB32);
-        fixture.fill(Qt::red);
-        if (magicButton && magicDialog && prepare && preview && fixture.save(photo)) {
-            editor.importMedia({QUrl::fromLocalFile(photo)});
+        auto *provider = window->findChild<QObject *>(QStringLiteral("magicProvider"));
+        auto *request = window->findChild<QObject *>(QStringLiteral("magicRequest"));
+        auto *references = window->findChild<QObject *>(QStringLiteral("magicReferences"));
+        auto *history = window->findChild<QObject *>(QStringLiteral("magicHistory"));
+        auto *play = window->findChild<QObject *>(QStringLiteral("magicPlay"));
+        auto *undo = window->findChild<QObject *>(QStringLiteral("magicUndo"));
+        auto *redo = window->findChild<QObject *>(QStringLiteral("magicRedo"));
+        auto *reconnect = window->findChild<QObject *>(QStringLiteral("magicReopenAudio"));
+        if (magicButton && magicDialog && prepare && preview && provider && request && references &&
+            history && play && undo && redo && reconnect && QFile::exists(magicMedia)) {
+            ok &= editor.openProject(QUrl::fromLocalFile(magicProject));
+            editor.importMedia({QUrl::fromLocalFile(magicMedia)});
             ok &= waitFor([&] { return !editor.importing() && editor.assets().size() == 1; });
             ok &= QMetaObject::invokeMethod(magicButton, "clicked");
             settle();
             ok &= magicDialog->property("visible").toBool();
+            provider->setProperty("currentIndex", 1);
+            settle();
+            ok &= history->property("count").toInt() == 1 &&
+                QMetaObject::invokeMethod(history, "activated", Q_ARG(int, 0)) &&
+                request->property("text") == QStringLiteral("Use @playhead");
+            request->setProperty("text", QStringLiteral("Use @pl"));
+            request->setProperty("cursorPosition", 7);
+            ok &= references->property("count").toInt() == 1 &&
+                QMetaObject::invokeMethod(references, "activated", Q_ARG(int, 0)) &&
+                request->property("text") == QStringLiteral("Use @playhead ");
+            capture(QStringLiteral("magicRequest"));
+            provider->setProperty("currentIndex", 0);
+            request->setProperty("text", QString{});
             ok &= QMetaObject::invokeMethod(prepare, "clicked");
             ok &= waitFor([&] { return editor.magic()->phase() == MagicController::Review &&
                 preview->property("status").toInt() == 1; }); // QML Image.Ready
             ok &= editor.duration() == 0 && editor.undoSteps() == 0;
             capture(QStringLiteral("magicDraft"));
-            ok &= QMetaObject::invokeMethod(magicDialog, "close");
+            ok &= QMetaObject::invokeMethod(undo, "clicked") && !prepare->property("enabled").toBool() &&
+                  editor.magic()->duration() == 0;
+            ok &= QMetaObject::invokeMethod(redo, "clicked") && prepare->property("enabled").toBool();
+            ok &= QMetaObject::invokeMethod(play, "clicked");
+            ok &= waitFor([&] { return editor.magic()->playing() && editor.magic()->time() > 0.12; });
+            ok &= QMetaObject::invokeMethod(reconnect, "clicked");
+            ok &= waitFor([&] { return editor.magic()->playing() && editor.magic()->time() > 0.25; });
+            if (size.width() > 900) {
+                ok &= QMetaObject::invokeMethod(prepare, "clicked") && editor.duration() > 0 && editor.undoSteps() == 1;
+                settle();
+                ok &= QMetaObject::invokeMethod(magicButton, "clicked");
+                const auto title = chinese ? QStringLiteral("添加标题“全新预演”在结尾")
+                                           : QStringLiteral("Add title “Fresh preview” at the end");
+                request->setProperty("text", title);
+                const auto clipCount = [&] {
+                    qsizetype total = 0;
+                    for (const auto &track : editor.tracks())
+                        total += track.toMap().value(QStringLiteral("clips")).toList().size();
+                    return total;
+                };
+                const auto originalClips = clipCount();
+                ok &= QMetaObject::invokeMethod(prepare, "clicked");
+                ok &= waitFor([&] { return editor.magic()->phase() == MagicController::Review &&
+                    preview->property("status").toInt() == 1; });
+                ok &= editor.magic()->clipCount() == originalClips + 1 && clipCount() == originalClips;
+                editor.magic()->seek(editor.magic()->time() + 0.45);
+                capture(QStringLiteral("magicTitle"));
+                ok &= QMetaObject::invokeMethod(prepare, "clicked") && editor.undoSteps() == 2 &&
+                    clipCount() == originalClips + 1;
+                editor.undo();
+                ok &= clipCount() == originalClips;
+                editor.undo();
+            } else {
+                ok &= QMetaObject::invokeMethod(magicDialog, "close");
+            }
             settle();
-            ok &= editor.magic()->phase() == MagicController::Idle && editor.duration() == 0;
+            ok &= editor.magic()->phase() == MagicController::Idle && editor.duration() == 0 && editor.undoSteps() == 0;
             editor.newProject();
         } else {
             ok = false;

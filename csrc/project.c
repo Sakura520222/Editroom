@@ -2197,6 +2197,25 @@ static JsonObject *copy_object(JsonObject *original)
     return object;
 }
 
+JsonArray *er_project_magic_history(const ErProject *project)
+{
+    JsonNode *node = project->extra ? member(project->extra, "magicHistory") : NULL;
+    return node && JSON_NODE_HOLDS_ARRAY(node) ? json_node_get_array(node) : NULL;
+}
+
+void er_project_set_magic_history(ErProject *project, JsonArray *entries)
+{
+    if (entries == er_project_magic_history(project))
+        return;
+    JsonObject *copy = copy_object(project->extra);
+    if (entries)
+        json_object_set_array_member(copy, "magicHistory", json_array_ref(entries));
+    else
+        json_object_remove_member(copy, "magicHistory");
+    g_clear_pointer(&project->extra, json_object_unref);
+    project->extra = copy;
+}
+
 static void set_optional_string(JsonObject *object, const char *key, const char *value)
 {
     if (value)

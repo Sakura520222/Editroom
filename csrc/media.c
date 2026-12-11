@@ -1387,8 +1387,8 @@ static void playback_show(mlt_properties properties, void *context, mlt_event_da
         notify(user_data, frame_ready);
 }
 
-gboolean er_media_play_to_notify(ErMedia *media, double seconds, double end, int max_width, int max_height,
-                                 ErMediaPlaybackNotify notify, gpointer user_data, GError **error)
+gboolean er_media_play_to_monitor(ErMedia *media, double seconds, double end, int max_width, int max_height,
+                                  double volume, ErMediaPlaybackNotify notify, gpointer user_data, GError **error)
 {
     if (!isfinite(seconds) || isnan(end) || end <= seconds) {
         g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_INVAL, "无效的播放位置。");
@@ -1410,6 +1410,7 @@ gboolean er_media_play_to_notify(ErMedia *media, double seconds, double end, int
     mlt_properties_set_int(properties, "real_time", 1);
     mlt_properties_set_int(properties, "buffer", 4);
     mlt_properties_set_int(properties, "prefill", 1);
+    er_media_monitor_volume(media, volume);
     mlt_properties_set(properties, "mlt_image_format", media->hdr ? "yuv420p10" : "rgba");
     mlt_events_listen(properties, media, "consumer-frame-show", playback_show);
 
@@ -1431,6 +1432,18 @@ playback_error:
     er_media_stop(media);
     g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "无法启动 MLT 音画播放。");
     return FALSE;
+}
+
+void er_media_monitor_volume(ErMedia *media, double volume)
+{
+    if (media->player && isfinite(volume))
+        mlt_properties_set_double(MLT_CONSUMER_PROPERTIES(media->player), "volume", CLAMP(volume, 0.0, 1.0));
+}
+
+gboolean er_media_play_to_notify(ErMedia *media, double seconds, double end, int max_width, int max_height,
+                                 ErMediaPlaybackNotify notify, gpointer user_data, GError **error)
+{
+    return er_media_play_to_monitor(media, seconds, end, max_width, max_height, 1.0, notify, user_data, error);
 }
 
 gboolean er_media_play_to(ErMedia *media, double seconds, double end, int max_width, int max_height,

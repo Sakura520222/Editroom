@@ -172,6 +172,8 @@ typedef struct {
 
 ErProject *er_project_new(void);
 ErProject *er_project_copy(const ErProject *project);
+JsonArray *er_project_magic_history(const ErProject *project);
+void er_project_set_magic_history(ErProject *project, JsonArray *entries);
 /* Borrowed template. Copy the structure by value before editing its fields. */
 const ErTextStyle *er_text_style_default(void);
 /* Style changes are copied into the clip. An unchanged style returns FALSE without an error. */

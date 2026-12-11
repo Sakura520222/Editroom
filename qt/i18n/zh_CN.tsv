@@ -746,7 +746,6 @@ Reasoning effort	推理强度
 Review the draft before applying it.	应用前请预览草稿。
 Sign in to %1 outside Editroom, then try again.	请在 Editroom 之外登录 %1 后重试。
 Stop	停止
-The draft frame could not be rendered.	无法渲染草稿画面。
 The draft has invalid clips. No edits were applied.	草稿含有无效片段，未应用任何剪辑。
 The edit did not change the project.	此次处理未改变工程。
 The local draft could not be started.	无法启动本地草稿。
@@ -763,3 +762,13 @@ This provider does not support the required streaming CLI options.	当前提供�
 Wait for the previous provider process to stop.	请等待上一个提供方进程结束。
 The provider configuration could not be read safely.	无法安全读取提供方配置。
 Codex already has a server named editroom_magic. Draft not started.	Codex 已有名为 editroom_magic 的服务器，草稿未启动。
+Project references	工程引用
+Insert @ reference	插入 @ 引用
+Request history	请求历史
+Preview volume	预演音量
+Reconnect audio	重连音频
+Switch to the current Windows default output	切换到 Windows 当前默认音频输出
+Type Add title “…” at the end, or leave blank for Quick Edit	输入「添加标题“…”在结尾」，或留空进行快速剪辑
+Local accepts an empty request for Quick Edit or a quoted title for the current edit.	留空可快速剪辑。为当前剪辑添加标题时，请用引号括起标题文字。
+Add video or photos to the timeline before adding a title.	请先在时间线上添加视频或照片，再添加标题。
+Could not add the title.	无法添加标题。

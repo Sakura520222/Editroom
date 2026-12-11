@@ -215,6 +215,7 @@ void EditorController::startPreviewWorker()
             if (request == m_requestId && !error.isEmpty()) {
                 setPlaying(false);
                 setStatus(error);
+                Q_EMIT previewFailed(error);
             }
             submitPreview();
         });
@@ -427,9 +428,13 @@ void EditorController::setForeground(bool foreground)
     if (m_foreground == foreground)
         return;
     m_foreground = foreground;
-    m_scenes->setActive(foreground && !m_playing);
-    m_mediaWatch->setActive(foreground);
-    m_audioAnalysis->setSources(m_project.get(), foreground);
+#ifdef Q_OS_WIN
+    if (!foreground && m_magic)
+        m_magic->cancel();
+#endif
+    m_scenes->setActive(foreground && !m_draftPreview && !m_playing);
+    m_mediaWatch->setActive(foreground && !m_draftPreview);
+    m_audioAnalysis->setSources(m_project.get(), foreground && !m_draftPreview);
     if (!foreground) {
         if (m_sourcePreview)
             m_sourcePreview->close();
@@ -448,11 +453,31 @@ void EditorController::setForeground(bool foreground)
         syncScrubSources();
         m_scrubCache->setPlaybackActive(m_playing);
     }
-    if (foreground) {
+    if (foreground && !m_draftPreview) {
         syncMediaWatch();
         prepareScrubAudio();
     }
     requestPreview();
+}
+
+void EditorController::setPreviewReserved(bool reserved)
+{
+    m_previewReserved = reserved;
+    if (reserved) {
+        if (m_sourcePreview)
+            m_sourcePreview->close();
+        m_scrubbing = false;
+        clearSkim();
+        invalidateScrubAudio();
+        setPlaying(false);
+        if (m_previewWorker)
+            QMetaObject::invokeMethod(m_previewWorker, &PreviewWorker::suspend, Qt::QueuedConnection);
+    }
+    if (m_foreground) {
+        if (!reserved)
+            prepareScrubAudio();
+        requestPreview();
+    }
 }
 
 QVariantList EditorController::assets() const
@@ -569,7 +594,7 @@ void EditorController::setPlaying(bool value)
     if (m_playing == value)
         return;
     m_playing = value;
-    m_scenes->setActive(m_foreground && !value && !m_scrubbing);
+    m_scenes->setActive(m_foreground && !m_draftPreview && !value && !m_scrubbing);
     resetAudioMeters();
     if (m_foreground && m_scrubCache)
         m_scrubCache->setPlaybackActive(value);
@@ -608,7 +633,7 @@ void EditorController::submitPreview()
     if (m_sourcePreview && m_sourcePreview->active())
         return;
     m_previewPending = false;
-    const bool hasClips = m_foreground && m_project->clips->len > 0;
+    const bool hasClips = m_foreground && !m_previewReserved && m_project->clips->len > 0;
     if (!m_previewWorker) {
         if (!hasClips)
             return;
@@ -631,11 +656,11 @@ void EditorController::submitPreview()
     auto *worker = m_previewWorker;
     auto rendered = m_playing && m_playbackProxiesEnabled ? m_renderedPlayback : nullptr;
     auto transport = hasClips && m_playing ? std::make_shared<PreviewAudioTransport>(m_previewThread->audioOutput()) : nullptr;
-    QMetaObject::invokeMethod(worker, [worker, project = m_previewSnapshot, generation = m_modelGeneration,
+    QMetaObject::invokeMethod(worker, [worker, project = hasClips ? m_previewSnapshot : nullptr, generation = m_modelGeneration,
                                      request = m_requestId, start = m_skimTime >= 0 ? m_skimTime : m_time,
-                                     end, transport = std::move(transport),
+                                     end, transport = std::move(transport), volume = m_monitorVolume,
                                      proxyPaths = std::move(proxyPaths), rendered = std::move(rendered)] {
-        worker->submit(project, generation, request, start, end, transport, proxyPaths, rendered);
+        worker->submit(project, generation, request, start, end, transport, proxyPaths, rendered, volume);
     }, Qt::QueuedConnection);
 }
 
@@ -682,7 +707,7 @@ void EditorController::refreshProject()
     invalidateScrubAudio();
     ++m_modelGeneration;
     m_scrubbing = false;
-    m_scenes->setActive(m_foreground && !m_playing);
+    m_scenes->setActive(m_foreground && !m_draftPreview && !m_playing);
     clearSkim();
     m_previewSnapshot.reset();
     setPlaying(false);
@@ -706,7 +731,7 @@ void EditorController::refreshProject()
     Q_EMIT selectionChanged();
     syncMediaWatch();
     syncScrubSources();
-    m_audioAnalysis->setSources(m_project.get(), m_foreground);
+    m_audioAnalysis->setSources(m_project.get(), m_foreground && !m_draftPreview);
     prepareScrubAudio();
     requestPreview();
 }
@@ -1113,7 +1138,7 @@ void EditorController::togglePlayback()
 void EditorController::setTimelinePlayback(bool playing)
 {
     const double length = duration();
-    if (!m_foreground || length <= 0 || m_playing == playing)
+    if (!m_foreground || m_previewReserved || length <= 0 || m_playing == playing)
         return;
     if (m_sourcePreview)
         m_sourcePreview->close();
@@ -1141,6 +1166,7 @@ void EditorController::setPlaybackProxiesEnabled(bool enabled)
 
 void EditorController::attachSourcePreview(const std::shared_ptr<PreviewRegistry> &registry)
 {
+    m_previewRegistry = registry;
     m_sourcePreview = std::make_unique<QtSourcePreview>(m_previewThread, registry);
     connect(m_sourcePreview.get(), &QtSourcePreview::aboutToOpen, this, [this] {
         m_scrubbing = false;
@@ -1168,7 +1194,7 @@ void EditorController::attachSourcePreview(const std::shared_ptr<PreviewRegistry
 
 bool EditorController::openSourcePreview(const QString &id)
 {
-    if (!m_foreground || !m_sourcePreview)
+    if (!m_foreground || m_previewReserved || !m_sourcePreview)
         return false;
     const auto *asset = er_project_asset(m_project.get(), id.toUtf8().constData());
     if (!asset)
@@ -1267,12 +1293,27 @@ void EditorController::restore(std::vector<Snapshot> &from, std::vector<Snapshot
         (known.size() > m_project->assets->len ? (known.size() - m_project->assets->len) * 384 : 0);
     to.push_back({std::move(m_project), m_revision, std::move(known), bytes});
     m_historyBytes += bytes;
+    er_project_set_magic_history(next.project.get(), er_project_magic_history(to.back().project.get()));
     m_project = std::move(next.project);
     m_revision = next.revision;
     trimHistory();
     refreshProject();
     setStatus(message);
     updateRecovery();
+}
+
+void EditorController::updateMagicHistory(JsonArray *entries)
+{
+    er_project_set_magic_history(m_project.get(), entries);
+    // Every reachable timeline revision now carries these unsaved prompts.
+    // Preserve the undo/redo stacks while invalidating previous saved revisions.
+    for (auto &snapshot : m_undo)
+        snapshot.revision = ++m_lastRevision;
+    for (auto &snapshot : m_redo)
+        snapshot.revision = ++m_lastRevision;
+    m_revision = ++m_lastRevision;
+    updateRecovery();
+    Q_EMIT documentChanged();
 }
 
 void EditorController::undo() { restore(m_undo, m_redo, tr("Edit undone"), false); }

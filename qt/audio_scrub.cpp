@@ -192,7 +192,7 @@ void EditorController::setScrubPreferences(bool audio, bool skim)
 
 void EditorController::prepareScrubAudio()
 {
-    if (!m_foreground || !m_audioScrubbing || m_playing || m_importing ||
+    if (!m_foreground || m_previewReserved || !m_audioScrubbing || m_playing || m_importing ||
         (m_sourcePreview && m_sourcePreview->active()) || m_scrubAudioCancel ||
         m_scrubAudio.pcm || m_scrubAudio.failed || duration() <= 0 ||
         !m_mediaWatch->pendingChanges().isEmpty())
@@ -249,7 +249,7 @@ void EditorController::silenceScrubAudio(bool releaseDevice)
 
 void EditorController::audition(double seconds)
 {
-    if (m_audioScrubbing && m_foreground && !m_playing && m_scrubAudio.pcm) {
+    if (m_audioScrubbing && m_foreground && !m_previewReserved && !m_playing && m_scrubAudio.pcm) {
         m_pendingAuditionTime = seconds;
         m_pendingAudition = audioScrubSnippet(m_scrubAudio.pcm.get(), seconds);
         m_auditionDeadline.setRemainingTime(120, Qt::PreciseTimer);
@@ -262,7 +262,7 @@ void EditorController::audition(double seconds)
 
 void EditorController::playPendingAudition()
 {
-    if (!m_foreground || !m_audioScrubbing || m_playing ||
+    if (!m_foreground || m_previewReserved || !m_audioScrubbing || m_playing ||
         (!m_scrubbing && m_skimTime < 0) || m_auditionDeadline.hasExpired()) {
         m_pendingAudition.clear();
         return;

@@ -3,11 +3,14 @@
 
 #include "core.hpp"
 
-#include <QFutureWatcher>
+#include <QImage>
+#include <QJsonArray>
 #include <QPointer>
 #include <QProcess>
 #include <QTimer>
 #include <QUuid>
+#include <QUrl>
+#include <QVariantList>
 #include <memory>
 
 class EditorController;
@@ -24,7 +27,15 @@ class MagicController final : public QObject {
     Q_PROPERTY(Phase phase READ phase NOTIFY changed FINAL)
     Q_PROPERTY(QString status READ status NOTIFY changed FINAL)
     Q_PROPERTY(QString reply READ reply NOTIFY changed FINAL)
-    Q_PROPERTY(QString preview READ preview NOTIFY changed FINAL)
+    Q_PROPERTY(QUrl preview READ preview NOTIFY previewChanged FINAL)
+    Q_PROPERTY(QString previewError READ previewError NOTIFY previewChanged FINAL)
+    Q_PROPERTY(double time READ time NOTIFY previewChanged FINAL)
+    Q_PROPERTY(bool playing READ playing NOTIFY previewChanged FINAL)
+    Q_PROPERTY(double volume READ volume NOTIFY volumeChanged FINAL)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed FINAL)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed FINAL)
+    Q_PROPERTY(bool canApply READ canApply NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantList history READ history NOTIFY changed FINAL)
     Q_PROPERTY(double duration READ duration NOTIFY changed FINAL)
     Q_PROPERTY(int clipCount READ clipCount NOTIFY changed FINAL)
 
@@ -40,7 +51,16 @@ public:
     Phase phase() const { return phase_; }
     QString status() const { return status_; }
     QString reply() const { return reply_; }
-    QString preview() const { return preview_; }
+    QUrl preview() const;
+    QImage previewImage() const;
+    QString previewError() const { return previewError_; }
+    double time() const;
+    bool playing() const;
+    double volume() const { return volume_; }
+    bool canUndo() const;
+    bool canRedo() const;
+    bool canApply() const;
+    QVariantList history() const;
     double duration() const;
     int clipCount() const;
 
@@ -48,14 +68,21 @@ public:
     Q_INVOKABLE void start(int provider, const QString &request, const QString &model, const QString &effort);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void seek(double seconds);
+    Q_INVOKABLE void togglePlayback();
+    Q_INVOKABLE void setVolume(double volume);
+    Q_INVOKABLE void reopenAudio();
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    Q_INVOKABLE QStringList referenceChoices(const QString &prefix) const;
     Q_INVOKABLE bool apply();
 
 Q_SIGNALS:
     void changed();
+    void previewChanged();
+    void volumeChanged();
 
 private:
     enum class Command { Help, Auth, Config, Run };
-    struct PreviewResult { QString url, error; quint64 request = 0; };
 
     void beginProbe(Provider provider, bool edit);
     void spawn(Command command, const QStringList &arguments);
@@ -64,12 +91,13 @@ private:
     void consumeLine(const QByteArray &line);
     void finished(int exitCode, QProcess::ExitStatus status);
     void beginDraft();
+    void prepareLocalTitle();
     void pollLocal();
     void review();
     void stopWork();
     void fail(const QString &message);
+    void recordPrompt();
     bool current() const;
-    void renderPending();
 
     QPointer<EditorController> editor_;
     MagicOptions options_;
@@ -77,19 +105,19 @@ private:
     std::unique_ptr<QTemporaryDir> directory_;
     QProcess process_;
     QTimer deadline_, poll_;
-    QFutureWatcher<PreviewResult> renderer_;
-    std::shared_ptr<GCancellable> renderCancel_;
     gpointer localJob_ = nullptr;
     void *processJob_ = nullptr;
     Phase phase_ = Idle;
     Provider provider_ = Local;
     Command command_ = Command::Help;
-    QString program_, prompt_, model_, effort_, status_, reply_, preview_;
+    QString program_, prompt_, model_, effort_, status_, reply_, previewError_;
     QStringList codexServers_;
+    QJsonArray references_;
     QByteArray output_, errors_;
     QUuid origin_;
-    quint64 generation_ = 0, initialRevision_ = 0, previewRequest_ = 0;
-    double previewTime_ = 0;
+    quint64 generation_ = 0, initialRevision_ = 0;
+    double volume_ = 1;
+    bool previewReserved_ = false;
     bool requestedEdit_ = false, terminal_ = false, terminalFailed_ = false, stopping_ = false, configReady_ = false;
 };
 

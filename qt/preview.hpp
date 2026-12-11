@@ -42,8 +42,9 @@ public:
     void submit(ProjectSnapshot project, quint64 modelGeneration, quint64 requestId,
                 double time, double end, std::shared_ptr<PreviewAudioTransport> transport,
                 const QHash<QString, QString> &proxyPaths,
-                std::shared_ptr<const RenderedTimelinePreview> rendered = {});
+                std::shared_ptr<const RenderedTimelinePreview> rendered = {}, double volume = 1.0);
     void suspend();
+    void setMonitorVolume(double volume);
 
 Q_SIGNALS:
     void completed(quint64 requestId, bool started, QString error);
@@ -72,6 +73,7 @@ private:
     quint64 modelGeneration_ = 0;
     quint64 playingRequest_ = 0;
     double playbackEnd_ = 0;
+    double monitorVolume_ = 1;
 };
 
 class PreviewStore

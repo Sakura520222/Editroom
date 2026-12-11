@@ -304,6 +304,7 @@ Q_SIGNALS:
     void transcriptionRuntimeChanged();
     void audioMetersChanged();
     void playingChanged();
+    void previewFailed(const QString &error);
     void loopPlaybackChanged();
     void importingChanged();
     void exportingChanged();
@@ -359,6 +360,8 @@ private:
     double frameTime(double seconds) const;
     void setPlaying(bool playing);
     void setTimelinePlayback(bool playing);
+    void setPreviewReserved(bool reserved);
+    void updateMagicHistory(JsonArray *entries);
     void playbackSpan(double &start, double &end) const;
     void requestPreview();
     void submitPreview();
@@ -409,6 +412,7 @@ private:
     QSet<QString> m_unavailableFolders;
     std::shared_ptr<QtExportQueue> m_exports;
     std::shared_ptr<PreviewStore> m_preview;
+    std::weak_ptr<PreviewRegistry> m_previewRegistry;
     const QString m_previewId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     std::shared_ptr<PreviewThread> m_previewThread;
     std::unique_ptr<QtSourcePreview> m_sourcePreview;
@@ -447,6 +451,9 @@ private:
     bool m_previewPending = false;
     bool m_previewBusy = false;
     bool m_foreground = true;
+    bool m_previewReserved = false;
+    bool m_draftPreview = false;
+    double m_monitorVolume = 1;
     std::shared_ptr<QtMcp> m_mcp;
 #ifdef Q_OS_WIN
     std::unique_ptr<MagicController> m_magic;

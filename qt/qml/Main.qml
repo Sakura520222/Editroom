@@ -798,6 +798,10 @@ ApplicationWindow {
         active: Qt.platform.os === "windows"
         sourceComponent: MagicDialog { parent: Overlay.overlay }
     }
+    onBackendChanged: {
+        if (magicPanel && magicPanel.item && magicPanel.item.visible)
+            magicPanel.item.close()
+    }
 
     footer: ToolBar {
         implicitHeight: 27

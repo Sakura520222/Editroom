@@ -2,22 +2,23 @@
 
 #include "agent_connect.hpp"
 #include "editor.hpp"
+#include "magic_references.hpp"
 #include "mcp.hpp"
 #include "preview.hpp"
 #include "speech_library.hpp"
 
 extern "C" {
 #include "project_internal.h"
+#include "track_edit.h"
 }
 
-#include <QBuffer>
 #include <QDir>
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTemporaryDir>
-#include <QtConcurrentRun>
 #include <qt_windows.h>
 
 #include <algorithm>
@@ -134,11 +135,18 @@ MagicController::MagicController(EditorController &editor, MagicOptions options)
         }
         if (command_ == Command::Run) {
             const auto route = provider_ == Codex ? u"Use the MCP server named %1.\n\n"_s.arg(codexDraftName) : QString{};
-            const auto request = (route + brief + prompt_).toUtf8();
+            auto request = route.toUtf8();
+            if (!references_.isEmpty()) {
+                request += "Resolved project references (metadata, use the IDs in Editroom MCP):\n";
+                request += QJsonDocument(references_).toJson(QJsonDocument::Compact);
+                request += "\n\n";
+            }
+            request += (brief + prompt_).toUtf8();
             if (process_.write(request) != request.size()) {
                 fail(tr("The request could not be sent to the provider."));
                 return;
             }
+            recordPrompt();
         }
         process_.closeWriteChannel();
     });
@@ -157,20 +165,6 @@ MagicController::MagicController(EditorController &editor, MagicOptions options)
         if (requestedEdit_ && !current())
             fail(tr("The original project changed. Draft discarded."));
     });
-    connect(&renderer_, &QFutureWatcherBase::finished, this, [this] {
-        const auto result = renderer_.result();
-        renderCancel_.reset();
-        if (phase_ != Review)
-            return;
-        if (result.request != previewRequest_) {
-            renderPending();
-            return;
-        }
-        preview_ = result.url;
-        if (!result.error.isEmpty())
-            status_ = tr("The draft frame could not be rendered.");
-        Q_EMIT changed();
-    });
 }
 
 MagicController::~MagicController()
@@ -178,11 +172,67 @@ MagicController::~MagicController()
     stopWork();
     if (process_.state() != QProcess::NotRunning)
         process_.waitForFinished(1500);
-    renderer_.waitForFinished();
 }
 
+QUrl MagicController::preview() const { return previewReserved_ ? draft_->previewSource() : QUrl{}; }
+QImage MagicController::previewImage() const { return previewReserved_ ? draft_->m_preview->frame() : QImage{}; }
+double MagicController::time() const { return previewReserved_ ? draft_->time() : 0; }
+bool MagicController::playing() const { return previewReserved_ && draft_->playing(); }
+bool MagicController::canUndo() const { return previewReserved_ && draft_->canUndo(); }
+bool MagicController::canRedo() const { return previewReserved_ && draft_->canRedo(); }
+bool MagicController::canApply() const { return previewReserved_ && draft_->m_revision != initialRevision_; }
 double MagicController::duration() const { return draft_ ? draft_->duration() : 0; }
 int MagicController::clipCount() const { return draft_ ? int(draft_->m_project->clips->len) : 0; }
+
+QVariantList MagicController::history() const
+{
+    QVariantList result;
+    if (!editor_)
+        return result;
+    auto *entries = er_project_magic_history(editor_->m_project.get());
+    for (guint i = 0; entries && i < json_array_get_length(entries) && result.size() < 20; ++i) {
+        auto *node = json_array_get_element(entries, i);
+        if (!JSON_NODE_HOLDS_OBJECT(node))
+            continue;
+        auto *entry = json_node_get_object(node);
+        auto *prompt = json_object_get_member(entry, "text");
+        if (!prompt || json_node_get_value_type(prompt) != G_TYPE_STRING)
+            continue;
+        const auto text = QString::fromUtf8(json_node_get_string(prompt));
+        if (!text.trimmed().isEmpty())
+            result.append(QVariantMap{{u"text"_s, text}});
+    }
+    return result;
+}
+
+void MagicController::recordPrompt()
+{
+    const auto prompt = prompt_.trimmed();
+    if (prompt.isEmpty())
+        return;
+    std::unique_ptr<JsonArray, decltype(&json_array_unref)> entries(json_array_new(), json_array_unref);
+    auto *entry = json_object_new();
+    json_object_set_string_member(entry, "text", prompt.toUtf8().constData());
+    json_object_set_string_member(entry, "tab", provider_ == Local ? "local" : provider_ == ClaudeCode ? "claude" : "chatgpt");
+    json_object_set_double_member(entry, "date", QDateTime::currentMSecsSinceEpoch() / 1000.0 - 978307200);
+    json_array_add_object_element(entries.get(), entry);
+    auto *old = er_project_magic_history(editor_->m_project.get());
+    for (guint i = 0; old && i < json_array_get_length(old) && json_array_get_length(entries.get()) < 20; ++i) {
+        auto *node = json_array_get_element(old, i);
+        auto *previous = JSON_NODE_HOLDS_OBJECT(node) ? json_node_get_object(node) : nullptr;
+        auto *value = previous ? json_object_get_member(previous, "text") : nullptr;
+        if (value && json_node_get_value_type(value) == G_TYPE_STRING &&
+            QString::fromUtf8(json_node_get_string(value)) != prompt)
+            json_array_add_element(entries.get(), json_node_copy(node));
+    }
+    editor_->updateMagicHistory(entries.get());
+    Q_EMIT changed();
+}
+
+QStringList MagicController::referenceChoices(const QString &prefix) const
+{
+    return editor_ ? magicReferenceChoices(*editor_->m_project, prefix) : QStringList{};
+}
 
 bool MagicController::current() const
 {
@@ -224,6 +274,7 @@ void MagicController::start(int provider, const QString &request, const QString 
     origin_ = editor_->m_documentToken;
     generation_ = editor_->m_modelGeneration;
     prompt_ = request;
+    references_ = magicReferences(*editor_->m_project, prompt_, editor_->time(), editor_->selectedClipId());
     model_ = model;
     effort_ = effort;
     reply_.clear();
@@ -441,7 +492,10 @@ void MagicController::beginDraft()
         fail(tr("The original project changed. Draft discarded."));
         return;
     }
-    draft_ = std::make_unique<EditorController>(std::make_shared<PreviewStore>());
+    EditorServices services;
+    services.previewThread = editor_->m_previewThread;
+    draft_ = std::make_unique<EditorController>(std::make_shared<PreviewStore>(), nullptr, services);
+    draft_->m_draftPreview = true;
     draft_->setForeground(false);
     draft_->replaceProject(Project(er_project_copy(editor_->m_project.get())), {});
     draft_->m_mcp->m_draftTitle = editor_->title().toUtf8();
@@ -454,6 +508,11 @@ void MagicController::beginDraft()
     status_ = provider_ == Local ? tr("Preparing a local draft…") : tr("%1 is working on the draft…").arg(providerName(provider_));
     Q_EMIT changed();
     if (provider_ == Local) {
+        if (!prompt_.trimmed().isEmpty()) {
+            recordPrompt();
+            prepareLocalTitle();
+            return;
+        }
         ErMcpState state{};
         state.editor = draft_.get();
         state.project = draft_->m_project.get();
@@ -475,6 +534,94 @@ void MagicController::beginDraft()
     }
     const auto endpoint = u"http://127.0.0.1:%1%2"_s.arg(draft_->m_mcp->port()).arg(QString::fromLatin1(path));
     spawn(Command::Run, runArguments(provider_, endpoint, model_, effort_, codexServers_));
+}
+
+void MagicController::prepareLocalTitle()
+{
+    // Explicit title requests use the Swift LocalTitle placement and fade rules.
+    // Leave other requests for a provider that understands the whole instruction.
+    static const QRegularExpression command(
+        u"^(?:add (?:a )?title|添加标题)\\s*"
+        u"(?:\"([^\"\\r\\n]{1,120})\"|“([^”\\r\\n]{1,120})”|'([^'\\r\\n]{1,120})'|‘([^’\\r\\n]{1,120})’)"
+        u"\\s*(?:(?:at\\s+|在\\s*)(.+))?$"_s, QRegularExpression::CaseInsensitiveOption);
+    const auto match = command.match(prompt_.trimmed());
+    const auto unsupported = tr("Local accepts an empty request for Quick Edit or a quoted title for the current edit.");
+    if (!match.hasMatch()) {
+        fail(unsupported);
+        return;
+    }
+    QString words;
+    for (int i = 1; i <= 4 && words.isEmpty(); ++i)
+        words = match.captured(i).trimmed();
+    if (words.isEmpty()) {
+        fail(unsupported);
+        return;
+    }
+    Project result(er_project_copy(draft_->m_project.get()));
+    double first = INFINITY, last = 0;
+    for (guint i = 0; i < result->clips->len; ++i) {
+        const auto *clip = static_cast<const ErClip *>(result->clips->pdata[i]);
+        const auto *asset = er_project_asset(result.get(), clip->asset_id);
+        const auto *track = er_project_track(result.get(), clip->track_id);
+        if (asset && track && track->kind == ER_VIDEO && asset->kind != ER_MEDIA_AUDIO) {
+            first = std::min(first, clip->start);
+            last = std::max(last, clip->start + clip->duration);
+        }
+    }
+    if (last <= first) {
+        fail(tr("Add video or photos to the timeline before adding a title."));
+        return;
+    }
+    const auto where = match.captured(5).trimmed().toCaseFolded();
+    const double length = draft_->frameTime(std::clamp((last - first) * 0.25, 1.0, 3.0));
+    const double latest = std::max(first, last - length);
+    double start = first;
+    if (QStringList{u"the end"_s, u"end"_s, u"结尾"_s}.contains(where)) {
+        start = latest;
+    } else if (where == u"the playhead" || where == u"playhead" || where == u"播放头") {
+        start = editor_->time();
+    } else if (!where.isEmpty() && !QStringList{u"the start"_s, u"start"_s, u"开头"_s}.contains(where)) {
+        const auto location = where.startsWith(u'@') ? where : u"@"_s + where;
+        const auto resolved = magicReferences(*result, location, editor_->time(), {});
+        const auto time = resolved.size() == 1 ? resolved.first().toObject() : QJsonObject{};
+        if (time.value(u"reference"_s).toString().toCaseFolded() != location || !time.value(u"seconds"_s).isDouble()) {
+            fail(unsupported);
+            return;
+        }
+        start = time.value(u"seconds"_s).toDouble();
+    }
+    start = draft_->frameTime(std::clamp(start, first, latest));
+    const ErTrack *track = nullptr;
+    for (guint i = 1; !track && i < result->video_tracks->len; ++i) {
+        const auto *candidate = static_cast<const ErTrack *>(result->video_tracks->pdata[i]);
+        if (candidate->locked || candidate->hidden)
+            continue;
+        bool occupied = false;
+        for (guint j = 0; !occupied && j < result->clips->len; ++j) {
+            const auto *clip = static_cast<const ErClip *>(result->clips->pdata[j]);
+            occupied = g_strcmp0(candidate->id, clip->track_id) == 0 && clip->start < start + length &&
+                       clip->start + clip->duration > start;
+        }
+        if (!occupied)
+            track = candidate;
+    }
+    GError *error = nullptr;
+    if (!track)
+        track = er_project_add_track(result.get(), ER_VIDEO, &error);
+    auto title = words.toUtf8();
+    ErTextStyle style = *er_text_style_default();
+    style.string = title.data();
+    style.size = 130;
+    const auto *clip = track ? er_project_add_text(result.get(), start, length, &style, track->id, &error) : nullptr;
+    if (!clip || !er_project_set_fade(result.get(), clip->id, 0.4, 0.5, ER_FADE_LINEAR, ER_FADE_LINEAR, &error)) {
+        const CoreError owned(error);
+        fail(coreFailure(owned.get(), tr("Could not add the title.")));
+        return;
+    }
+    draft_->m_project.swap(result);
+    draft_->commit(std::move(result), tr("Title added"));
+    review();
+    seek(start);
 }
 
 void MagicController::pollLocal()
@@ -515,9 +662,23 @@ void MagicController::review()
     }
     phase_ = Review;
     status_ = tr("Review the draft before applying it.");
-    previewTime_ = 0;
-    seek(0);
+    previewReserved_ = true;
+    editor_->setPreviewReserved(true);
+    if (const auto registry = editor_->m_previewRegistry.lock())
+        registry->insert(draft_->m_previewId, draft_->m_preview);
+    connect(draft_.get(), &EditorController::previewChanged, this, &MagicController::previewChanged);
+    connect(draft_.get(), &EditorController::timeChanged, this, &MagicController::previewChanged);
+    connect(draft_.get(), &EditorController::playingChanged, this, &MagicController::previewChanged);
+    connect(draft_.get(), &EditorController::documentChanged, this, &MagicController::changed);
+    connect(draft_.get(), &EditorController::previewFailed, this, [this](const QString &error) {
+        previewError_ = error;
+        Q_EMIT previewChanged();
+    });
+    draft_->m_monitorVolume = volume_;
+    draft_->setTime(0);
+    draft_->setForeground(true);
     Q_EMIT changed();
+    Q_EMIT previewChanged();
 }
 
 void MagicController::stopWork()
@@ -530,17 +691,25 @@ void MagicController::stopWork()
         draft_->m_mcp->stop();
     if (localJob_)
         QtMcp::autoEditFree(std::exchange(localJob_, nullptr));
-    if (renderCancel_)
-        g_cancellable_cancel(renderCancel_.get());
-    ++previewRequest_;
     if (processJob_) {
         CloseHandle(static_cast<HANDLE>(processJob_));
         processJob_ = nullptr;
     }
     if (process_.state() != QProcess::NotRunning)
         process_.kill();
+    if (std::exchange(previewReserved_, false)) {
+        draft_->disconnect(this);
+        draft_->setForeground(false);
+        if (editor_) {
+            if (const auto registry = editor_->m_previewRegistry.lock())
+                registry->remove(draft_->m_previewId);
+            editor_->setPreviewReserved(false);
+        }
+    }
     draft_.reset();
-    preview_.clear();
+    previewError_.clear();
+    // Notify after the caller leaves Review, when the draft no longer exists.
+    QMetaObject::invokeMethod(this, &MagicController::previewChanged, Qt::QueuedConnection);
     if (process_.state() == QProcess::NotRunning)
         directory_.reset();
 }
@@ -567,45 +736,64 @@ void MagicController::cancel()
 
 void MagicController::seek(double seconds)
 {
-    if (phase_ != Review || !std::isfinite(seconds))
-        return;
-    previewTime_ = std::clamp(seconds, 0.0, std::max(0.0, duration() - 0.5 / draft_->fps()));
-    ++previewRequest_;
-    if (renderCancel_)
-        g_cancellable_cancel(renderCancel_.get());
-    else
-        renderPending();
+    if (previewReserved_ && duration() > 0 && std::isfinite(seconds)) {
+        previewError_.clear();
+        draft_->seek(std::clamp(seconds, 0.0, std::max(0.0, duration() - 1.0 / draft_->fps())));
+    }
 }
 
-void MagicController::renderPending()
+void MagicController::togglePlayback()
 {
-    if (duration() <= 0)
+    if (previewReserved_ && duration() > 0) {
+        previewError_.clear();
+        if (!playing() && time() >= duration() - 1.0 / draft_->fps())
+            seek(0);
+        draft_->togglePlayback();
+    }
+}
+
+void MagicController::setVolume(double volume)
+{
+    if (!std::isfinite(volume))
         return;
-    renderCancel_ = std::shared_ptr<GCancellable>(g_cancellable_new(), g_object_unref);
-    const ProjectSnapshot snapshot(er_project_copy(draft_->m_project.get()), ProjectDeleter{});
-    renderer_.setFuture(QtConcurrent::run([snapshot, seconds = previewTime_, request = previewRequest_, cancel = renderCancel_] {
-        int w = 0, h = 0;
-        GError *error = nullptr;
-        auto *bytes = er_media_snapshot(snapshot.get(), seconds, &w, &h, cancel.get(), &error);
-        const CoreError owned(error);
-        const auto image = rgbaPreviewImage(bytes, w, h);
-        QByteArray png;
-        QBuffer buffer(&png);
-        if (image.isNull() || !buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG"))
-            return PreviewResult{{}, u"preview"_s, request};
-        return PreviewResult{u"data:image/png;base64,"_s + QString::fromLatin1(png.toBase64()), {}, request};
-    }));
+    volume_ = std::clamp(volume, 0.0, 1.0);
+    if (previewReserved_) {
+        draft_->m_monitorVolume = volume_;
+        if (auto *worker = draft_->m_previewWorker)
+            QMetaObject::invokeMethod(worker, [worker, volume = volume_] { worker->setMonitorVolume(volume); },
+                                      Qt::QueuedConnection);
+    }
+    Q_EMIT volumeChanged();
+}
+
+void MagicController::reopenAudio()
+{
+    if (playing())
+        draft_->requestPreview();
+}
+
+void MagicController::undo()
+{
+    if (canUndo())
+        draft_->undo();
+}
+
+void MagicController::redo()
+{
+    if (canRedo())
+        draft_->redo();
 }
 
 bool MagicController::apply()
 {
-    if (phase_ != Review)
+    if (!canApply())
         return false;
     if (!current()) {
         fail(tr("The original project changed. Draft discarded."));
         return false;
     }
     Project result(er_project_copy(draft_->m_project.get()));
+    er_project_set_magic_history(result.get(), er_project_magic_history(editor_->m_project.get()));
     for (guint i = 0; i < result->clips->len; ++i) {
         const auto *clip = static_cast<const ErClip *>(result->clips->pdata[i]);
         const auto *track = er_project_track(result.get(), clip->track_id);

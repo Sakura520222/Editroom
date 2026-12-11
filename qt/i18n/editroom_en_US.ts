@@ -1828,11 +1828,6 @@
             <translation>The original project changed. Draft discarded.</translation>
         </message>
         <message>
-            <location filename="../magic_controller.cpp" line="171"></location>
-            <source>The draft frame could not be rendered.</source>
-            <translation>The draft frame could not be rendered.</translation>
-        </message>
-        <message>
             <location filename="../magic_controller.cpp" line="198"></location>
             <source>Local Quick Edit uses the existing automatic recipe.</source>
             <translation>Local Quick Edit uses the existing automatic recipe.</translation>
@@ -1972,6 +1967,26 @@
             <source>Magic draft applied as one edit.</source>
             <translation>Magic draft applied as one edit.</translation>
         </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="547"></location>
+            <source>Local accepts an empty request for Quick Edit or a quoted title for the current edit.</source>
+            <translation>Local accepts an empty request for Quick Edit or a quoted title for the current edit.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="571"></location>
+            <source>Add video or photos to the timeline before adding a title.</source>
+            <translation>Add video or photos to the timeline before adding a title.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="617"></location>
+            <source>Could not add the title.</source>
+            <translation>Could not add the title.</translation>
+        </message>
+        <message>
+            <location filename="../magic_controller.cpp" line="621"></location>
+            <source>Title added</source>
+            <translation>Title added</translation>
+        </message>
     </context>
     <context>
         <name>MagicDialog</name>
@@ -2074,6 +2089,62 @@
             <location filename="../qml/MagicDialog.qml" line="137"></location>
             <source>Prepare draft</source>
             <translation>Prepare draft</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="80"></location>
+            <source>Type Add title “…” at the end, or leave blank for Quick Edit</source>
+            <translation>Type Add title “…” at the end, or leave blank for Quick Edit</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="94"></location>
+            <source>Project references</source>
+            <translation>Project references</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="95"></location>
+            <source>Insert @ reference</source>
+            <translation>Insert @ reference</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="121"></location>
+            <location filename="../qml/MagicDialog.qml" line="122"></location>
+            <source>Request history</source>
+            <translation>Request history</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="161"></location>
+            <source>Pause</source>
+            <translation>Pause</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="161"></location>
+            <source>Play</source>
+            <translation>Play</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="179"></location>
+            <source>Undo</source>
+            <translation>Undo</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="185"></location>
+            <source>Redo</source>
+            <translation>Redo</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="192"></location>
+            <source>Preview volume</source>
+            <translation>Preview volume</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="199"></location>
+            <source>Reconnect audio</source>
+            <translation>Reconnect audio</translation>
+        </message>
+        <message>
+            <location filename="../qml/MagicDialog.qml" line="200"></location>
+            <source>Switch to the current Windows default output</source>
+            <translation>Switch to the current Windows default output</translation>
         </message>
     </context>
     <context>

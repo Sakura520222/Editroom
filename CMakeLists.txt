@@ -124,7 +124,7 @@ if(ER_BUILD_QT)
         target_include_directories(editroom_qt_controller SYSTEM PRIVATE "${ER_CPPWINRT_INCLUDE_DIR}")
         target_include_directories(editroom_qt_controller SYSTEM PRIVATE Vendor/tomlplusplus)
         target_sources(editroom_qt_controller PRIVATE qt/agent_connect.cpp qt/agent_connect.hpp
-            qt/magic_controller.cpp qt/magic_controller.hpp)
+            qt/magic_controller.cpp qt/magic_controller.hpp qt/magic_references.cpp qt/magic_references.hpp)
         target_link_libraries(editroom_qt_controller PRIVATE runtimeobject ole32 oleaut32)
         set(scene_model "${CMAKE_CURRENT_SOURCE_DIR}/Vendor/yolox/yolox_nano.onnx")
         file(SHA256 "${scene_model}" scene_model_sha256)

@@ -88,7 +88,7 @@ PreviewWorker::~PreviewWorker()
 void PreviewWorker::submit(ProjectSnapshot project, quint64 modelGeneration, quint64 requestId,
                            double time, double end, std::shared_ptr<PreviewAudioTransport> transport,
                            const QHash<QString, QString> &proxyPaths,
-                           std::shared_ptr<const RenderedTimelinePreview> rendered)
+                           std::shared_ptr<const RenderedTimelinePreview> rendered, double volume)
 {
     if (!project) {
         suspend();
@@ -96,6 +96,7 @@ void PreviewWorker::submit(ProjectSnapshot project, quint64 modelGeneration, qui
         return;
     }
     stopPlayback();
+    monitorVolume_ = volume;
 
     if (modelGeneration_ != modelGeneration) {
         graph_.reset();
@@ -201,13 +202,20 @@ void PreviewWorker::submit(ProjectSnapshot project, quint64 modelGeneration, qui
 bool PreviewWorker::startPlayback(ErMedia *graph, double time, double end, GError **error)
 {
     playbackWake_ = std::make_unique<PlaybackWake>(this, ++playbackEpoch_);
-    if (!er_media_play_to_notify(graph, time, end, previewWidth, previewHeight,
-                                 playbackNotify, playbackWake_.get(), error)) {
+    if (!er_media_play_to_monitor(graph, time, end, previewWidth, previewHeight, monitorVolume_,
+                                  playbackNotify, playbackWake_.get(), error)) {
         playbackWake_.reset();
         return false;
     }
     playingGraph_ = graph;
     return true;
+}
+
+void PreviewWorker::setMonitorVolume(double volume)
+{
+    monitorVolume_ = volume;
+    if (playingGraph_)
+        er_media_monitor_volume(playingGraph_, volume);
 }
 
 void PreviewWorker::playbackNotify(gpointer context, gboolean)
