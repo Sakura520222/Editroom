@@ -324,22 +324,22 @@ if [[ $frontend == qt ]]; then
             curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
                 --connect-timeout 20 --max-time 180 --output "$archive" "$url"
         fi
-        native_archive=$(cygpath -am "$archive")
-        listing=$("$system32/tar.exe" -tf "$native_archive" | tr -d '\r')
+        # Open these files through Bash. Windows tar can lose Unicode in filename arguments.
+        listing=$("$system32/tar.exe" -tf - < "$archive" | tr -d '\r')
         srcinfo=$(awk '/\/[.]SRCINFO$/ { print; exit }' <<< "$listing")
         upstream=$(awk '/-everywhere-src-[^/]*[.]tar[.]xz$/ { print; exit }' <<< "$listing")
         test -n "$srcinfo"
         test -n "$upstream"
-        expected=$("$system32/tar.exe" -xOf "$native_archive" "$srcinfo" |
+        expected=$("$system32/tar.exe" -xOf - "$srcinfo" < "$archive" |
             awk '$1 == "sha256sums" && $2 == "=" && !checksum { checksum = $3 } END { print checksum }')
         [[ $expected =~ ^[a-f0-9]{64}$ ]]
-        actual=$("$system32/tar.exe" -xOf "$native_archive" "$upstream" | sha256sum)
+        actual=$("$system32/tar.exe" -xOf - "$upstream" < "$archive" | sha256sum)
         if [[ ${actual%% *} != "$expected" ]]; then
             echo "Qt upstream source checksum mismatch: $filename" >&2
             exit 1
         fi
-        "$system32/tar.exe" -xOf "$native_archive" "$upstream" > "$qt_notice_work/upstream.tar.xz"
-        "$system32/tar.exe" -xf "$(cygpath -am "$qt_notice_work/upstream.tar.xz")" -C "$(cygpath -am "$qt_notice_work")"
+        "$system32/tar.exe" -xOf - "$upstream" < "$archive" > "$qt_notice_work/upstream.tar.xz"
+        (cd "$qt_notice_work" && "$system32/tar.exe" -xf - < upstream.tar.xz)
         directory=${upstream##*/}
         qt_notice_dirs+=("$(cygpath -am "$qt_notice_work/${directory%.tar.xz}")")
         if [[ $package == *-qt6-translations ]]; then
@@ -372,7 +372,7 @@ while IFS=$'\t' read -r package version licenses url; do
         mv -- "$cached.part" "$cached"
     fi
     cp -- "$cached" "$archive"
-    "$system32/tar.exe" -tf "$(cygpath -am "$archive")" > /dev/null
+    "$system32/tar.exe" -tf - < "$archive" > /dev/null
 done < "$bundle/licenses/msys2-runtime-packages.tsv"
 (cd "$msys_sources" && sha256sum ./*.src.tar.zst > SHA256SUMS.txt)
 cp "$media/config/"*.txt "$sources/"
@@ -402,8 +402,11 @@ done
 (cd "$bundle" && find . -type f ! -name FILE-SHA256SUMS.txt -print0 | sort -z | \
     xargs -0 sha256sum > FILE-SHA256SUMS.txt)
 
-"$system32/tar.exe" -a -cf "$(cygpath -am "$stage/$runtime_archive")" -C "$(cygpath -am "$stage")" Editroom
-"$system32/tar.exe" -a -cf "$(cygpath -am "$stage/$source_archive")" -C "$(cygpath -am "$stage")" Media-sources
-(cd "$stage" && sha256sum "$runtime_archive" "$source_archive" > SHA256SUMS.txt)
+(
+    cd "$stage"
+    "$system32/tar.exe" --format=zip -cf - Editroom > "$runtime_archive"
+    "$system32/tar.exe" --format=zip -cf - Media-sources > "$source_archive"
+    sha256sum "$runtime_archive" "$source_archive" > SHA256SUMS.txt
+)
 mv -t "$out" -- "$stage/$runtime_archive" "$stage/$source_archive" "$stage/SHA256SUMS.txt"
 printf 'Portable build and corresponding media sources are in %s\n' "$out"
