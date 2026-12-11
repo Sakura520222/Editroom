@@ -64,7 +64,8 @@ gpointer QtMcp::searchMedia(gpointer self, const ErMcpState *state, const char *
         return nullptr;
     }
     const QString visualQuery = QString::fromUtf8(shows);
-    auto assets = describeLibrary(*state->project, *mcp.m_editor, !visualQuery.isEmpty());
+    const auto *index = mcp.m_draftIndexSource ? mcp.m_draftIndexSource.data() : mcp.m_editor;
+    auto assets = describeLibrary(*state->project, *index, !visualQuery.isEmpty());
     return wrap(mcp.m_speech->search(std::move(assets), visualQuery, QString::fromUtf8(said)), error);
 }
 
@@ -82,7 +83,8 @@ gpointer QtMcp::libraryStart(gpointer self, const ErMcpState *state, JsonNode *l
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "The project library could not be read.");
         return nullptr;
     }
-    return wrap(mcp.m_speech->describe(describeLibrary(*state->project, *mcp.m_editor, true), json.array()), error);
+    const auto *index = mcp.m_draftIndexSource ? mcp.m_draftIndexSource.data() : mcp.m_editor;
+    return wrap(mcp.m_speech->describe(describeLibrary(*state->project, *index, true), json.array()), error);
 }
 
 gboolean QtMcp::transcriptPoll(gpointer job, JsonNode **result, GError **error)

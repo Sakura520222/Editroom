@@ -37,6 +37,7 @@ public:
     SpeechLibrary();
     ~SpeechLibrary() override;
     void setDirectory(const QString &directory);
+    void setCache(QtTranscriptCache cache) { cache_ = std::move(cache); }
     QtTranscriptCache cache() const;
     std::shared_ptr<Reply> transcript(SpeechAsset asset, bool includeWords);
     std::shared_ptr<Reply> search(QList<SpeechAsset> assets, const QString &shows, const QString &said);

@@ -9,12 +9,14 @@ extern "C" {
 
 #include <QByteArray>
 #include <QNetworkAccessManager>
+#include <QPointer>
 #include <QSemaphore>
 #include <QString>
 #include <QThreadPool>
 #include <QTimer>
 
 class EditorController;
+class MagicController;
 class QtExportQueue;
 class SpeechLibrary;
 
@@ -25,13 +27,14 @@ public:
     explicit QtMcp(EditorController *editor);
     ~QtMcp();
 
-    bool start(quint16 port, QString *error);
+    bool start(quint16 port, QString *error, const QByteArray &draftPath = {});
     void stop();
     quint16 port() const;
     void setEditor(EditorController *editor);
     SpeechLibrary &speechLibrary() const;
 
 private:
+    friend class MagicController;
     static gboolean readState(gpointer self, ErMcpState *state);
     static void commitEdit(gpointer self, const ErMcpState *state,
                            ErProject *before, const char *message);
@@ -79,6 +82,8 @@ private:
     ErMcpServer *m_server = nullptr;
     QTimer m_timer;
     QByteArray m_title;
+    QByteArray m_draftTitle;
+    QPointer<EditorController> m_draftIndexSource;
     QByteArray m_path;
     QByteArray m_selection;
     QSemaphore m_imageSlots{8};

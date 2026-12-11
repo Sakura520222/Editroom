@@ -160,6 +160,8 @@ typedef struct {
     GDestroyNotify auto_edit_free;
     /* Optional enrichment of a library array with cached visual and speech data. Arrays are borrowed at start. */
     gpointer (*library_start)(gpointer user, const ErMcpState *state, JsonNode *library, GError **error);
+    /* Draft sessions expose project edits without filesystem/queue side effects. */
+    gboolean draft_only;
 } ErMcpActions;
 
 /* Returns a new object containing the asset's MCP representation. */
@@ -168,6 +170,8 @@ JsonNode *er_mcp_project_json(const ErMcpState *state);
 
 /* Pass port=0 for an ephemeral IPv4 loopback port. */
 ErMcpServer *er_mcp_start(guint16 port, const ErMcpActions *actions, gpointer user, GError **error);
+/* An ephemeral listener reachable only at the supplied private URL path. */
+ErMcpServer *er_mcp_start_draft(const char *path, const ErMcpActions *actions, gpointer user, GError **error);
 guint16 er_mcp_port(const ErMcpServer *server);
 void er_mcp_stop(ErMcpServer *server);
 

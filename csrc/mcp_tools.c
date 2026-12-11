@@ -446,6 +446,26 @@ static JsonObject *parse_schema(const McpTool *tool)
 static gboolean tool_available(const McpTool *tool, const ErMcpActions *actions, gboolean writable,
                                guint offline_features)
 {
+    if (actions && actions->draft_only) {
+        switch (tool->kind) {
+        case TOOL_READ:
+        case TOOL_FRAME:
+        case TOOL_LOOK_AT_MEDIA:
+        case TOOL_SEARCH_MEDIA:
+        case TOOL_ANALYZE_MEDIA:
+            break;
+        case TOOL_EDIT:
+            if (g_str_equal(tool->name, "note_media"))
+                return FALSE;
+            break;
+        case TOOL_EDITOR_COMMAND:
+            if (!g_str_equal(tool->name, "history"))
+                return FALSE;
+            break;
+        default:
+            return FALSE;
+        }
+    }
     switch (tool->kind) {
     case TOOL_READ: return TRUE;
     case TOOL_EDIT: return writable;
@@ -3319,6 +3339,12 @@ static JsonObject *call_tool(const ErMcpActions *actions, gpointer user, JsonNod
         return tool_failure("Unknown or unavailable Editroom tool.");
     if ((arguments && !args) || !valid_arguments(tool, args))
         return tool_failure("Tool arguments do not match its input schema.");
+    if (actions && actions->draft_only && g_str_equal(name, "set_grade")) {
+        const char *look = er_mcp_string(args, "look");
+        const char *extension = look ? strrchr(look, '.') : NULL;
+        if (extension && g_ascii_strcasecmp(extension, ".cube") == 0)
+            return tool_failure("Magic drafts use built-in looks. Apply local LUT files in the editor.");
+    }
     if (tool->kind == TOOL_EXPORT_STATUS)
         return export_status(actions, user);
     if (tool->kind == TOOL_EXPORT_CANCEL)
@@ -3424,7 +3450,9 @@ JsonNode *er_mcp_handle_deferred(const ErMcpActions *actions, gpointer user, Jso
         json_object_set_string_member(result, "protocolVersion", er_mcp_negotiate(er_mcp_string(params, "protocolVersion")));
         json_object_set_object_member(result, "capabilities", capabilities);
         json_object_set_object_member(result, "serverInfo", server);
-        json_object_set_string_member(result, "instructions", "Inspect the active Editroom project before editing. All timeline times are in seconds.");
+        json_object_set_string_member(result, "instructions", actions && actions->draft_only
+            ? "This is a private Magic draft. Inspect the library and timeline, then edit the draft with tools. The user reviews before applying. All times are in seconds."
+            : "Inspect the active Editroom project before editing. All timeline times are in seconds.");
     } else if (g_str_equal(method, "tools/list")) {
         json_object_set_array_member(result, "tools", tool_list(actions, writable, offline_features));
     } else if (g_str_equal(method, "resources/list")) {

@@ -169,6 +169,7 @@ struct ErMcpServer {
     GPtrArray *waiting;
     ErMcpActions actions;
     gpointer user;
+    char *path;
     guint16 port;
     guint connections;
 };
@@ -195,6 +196,7 @@ static void server_unref(ErMcpServer *server)
         g_hash_table_unref(server->sessions);
         g_main_context_unref(server->context);
         g_ptr_array_unref(server->waiting);
+        g_free(server->path);
         g_free(server);
     }
 }
@@ -421,7 +423,7 @@ static void dispatch(Connection *connection)
         connection->status = 403;
         return;
     }
-    if (!g_str_equal(request_line[1], "/mcp")) {
+    if (!g_str_equal(request_line[1], server->path)) {
         connection->status = 404;
         return;
     }
@@ -542,7 +544,7 @@ static gboolean incoming(GSocketService *service, GSocketConnection *socket,
     return TRUE;
 }
 
-ErMcpServer *er_mcp_start(guint16 port, const ErMcpActions *actions, gpointer user, GError **error)
+static ErMcpServer *start_at(guint16 port, const char *path, const ErMcpActions *actions, gpointer user, GError **error)
 {
     g_autoptr(GSocketService) listener = g_socket_service_new();
     g_autoptr(GInetAddress) loopback = g_inet_address_new_loopback(G_SOCKET_FAMILY_IPV4);
@@ -561,10 +563,27 @@ ErMcpServer *er_mcp_start(guint16 port, const ErMcpActions *actions, gpointer us
     if (actions)
         server->actions = *actions;
     server->user = user;
+    server->path = g_strdup(path);
     server->port = g_inet_socket_address_get_port(G_INET_SOCKET_ADDRESS(bound));
     g_signal_connect(server->listener, "incoming", G_CALLBACK(incoming), server);
     g_socket_service_start(server->listener);
     return server;
+}
+
+ErMcpServer *er_mcp_start(guint16 port, const ErMcpActions *actions, gpointer user, GError **error)
+{
+    return start_at(port, "/mcp", actions, user, error);
+}
+
+ErMcpServer *er_mcp_start_draft(const char *path, const ErMcpActions *actions, gpointer user, GError **error)
+{
+    if (!path || !g_str_has_prefix(path, "/mcp/") || !g_uuid_string_is_valid(path + 5) || !actions) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Invalid private MCP draft path.");
+        return NULL;
+    }
+    ErMcpActions draft = *actions;
+    draft.draft_only = TRUE;
+    return start_at(0, path, &draft, user, error);
 }
 
 guint16 er_mcp_port(const ErMcpServer *server)

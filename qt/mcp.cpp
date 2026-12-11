@@ -138,7 +138,7 @@ QtMcp::~QtMcp()
     m_analysisPool.waitForDone();
 }
 
-bool QtMcp::start(quint16 requestedPort, QString *error)
+bool QtMcp::start(quint16 requestedPort, QString *error, const QByteArray &draftPath)
 {
     if (error)
         error->clear();
@@ -156,9 +156,10 @@ bool QtMcp::start(quint16 requestedPort, QString *error)
                               downloadStart, downloadPoll, downloadFree,
                               captionsStart, captionsPoll, captionsFree,
                               analysisStart, analysisPoll, analysisFree,
-                              autoEditStart, autoEditPoll, autoEditFree, libraryStart};
+                              autoEditStart, autoEditPoll, autoEditFree, libraryStart, FALSE};
     GError *failure = nullptr;
-    m_server = er_mcp_start(requestedPort, &actions, this, &failure);
+    m_server = draftPath.isEmpty() ? er_mcp_start(requestedPort, &actions, this, &failure)
+                                  : er_mcp_start_draft(draftPath.constData(), &actions, this, &failure);
     const CoreError ownedError(failure);
     if (!m_server) {
         if (error)
@@ -210,7 +211,7 @@ gboolean QtMcp::readState(gpointer self, ErMcpState *state)
     if (!mcp.m_server || !mcp.m_editor)
         return FALSE;
     auto &editor = *mcp.m_editor;
-    mcp.m_title = editor.title().toUtf8();
+    mcp.m_title = mcp.m_draftTitle.isEmpty() ? editor.title().toUtf8() : mcp.m_draftTitle;
     mcp.m_path = editor.m_projectPath.toUtf8();
     mcp.m_selection = editor.m_selectedClip.toUtf8();
     *state = ErMcpState{editor.m_project.get(), mcp.m_title.constData(),
