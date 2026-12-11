@@ -1,6 +1,6 @@
 # Windows Qt 首发候选说明
 
-当前主应用为 Windows 11 x64 的 Qt 6 Quick 前端，C++20 应用层复用原有 C17 工程核心、MLT 和 FFmpeg。解压 `Editroom-<label>-windows-qt-x64.zip` 全部内容，双击根目录 `Editroom.cmd`，或运行 `bin/editroom_qt.exe`。保留 `.room` / `.cutplay` 格式，不迁移或删除 Swift/GTK 源码。
+当前主应用为 Windows 11 x64 的 Qt 6 Quick 前端，C++20 应用层复用原有 C17 工程核心、MLT 和 FFmpeg。解压 `Editroom-<label>-windows-qt-x64.zip` 全部内容，双击根目录 `Editroom.exe`，或运行 `bin/editroom_qt.exe`。保留 `.room` / `.cutplay` 格式，不迁移或删除 Swift/GTK 源码。
 
 ## 本批变化
 

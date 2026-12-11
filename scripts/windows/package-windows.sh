@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ ${MSYSTEM:-} != UCRT64 || $# -lt 4 || $# -gt 5 ]]; then
-    echo 'Usage (MSYS2 UCRT64): package-windows.sh <application-build> <media-build> <output-dir> <label> [gtk|qt]' >&2
+if [[ ${MSYSTEM:-} != UCRT64 || $# -lt 4 || $# -gt 6 ]]; then
+    echo 'Usage (MSYS2 UCRT64): package-windows.sh <application-build> <media-build> <output-dir> <label> [gtk|qt] [--package-only]' >&2
     exit 1
 fi
 
@@ -12,6 +12,8 @@ mkdir -p "$3"
 out=$(realpath "$3")
 label=$4
 frontend=${5:-qt}
+validation=${6:-}
+[[ -z $validation || $validation == --package-only ]] || { echo 'Unknown packaging option' >&2; exit 1; }
 [[ $label =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { echo 'Invalid package label' >&2; exit 1; }
 [[ $frontend == gtk || $frontend == qt ]] || { echo 'Frontend must be gtk or qt' >&2; exit 1; }
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
@@ -155,6 +157,8 @@ test_runners=(editroom_smoke editroom_export_formats editroom_fade_test editroom
 test_runners+=(editroom_mlt_preview_test)
 if [[ $frontend == qt ]]; then
     copy_binary "$app/editroom_qt.exe" "$bundle/bin/editroom_qt.exe"
+    copy_binary "$app/editroom_cli.exe" "$bundle/bin/editroom_cli.exe"
+    copy_binary "$app/Editroom.exe" "$bundle/Editroom.exe"
     stage_qt
     install -D "$app/share/editroom/yolox_nano.onnx" "$bundle/share/editroom/yolox_nano.onnx"
     test_runners+=(editroom_qt_tests editroom_qt_scrubbing_test editroom_qt_media_edit_test
@@ -164,14 +168,18 @@ if [[ $frontend == qt ]]; then
                    editroom_qt_mcp_effects_test editroom_qt_media_analysis_test
                    editroom_qt_mcp_analysis_test editroom_qt_mcp_auto_edit_test editroom_qt_scene_search_test
                    editroom_qt_agent_connect_test)
-    mkdir -p "$stage/fixtures"
-    cp "$repo/tests/fixtures/analysis/"{nasa-astronaut.jpg,README.md} "$stage/fixtures/"
+    if [[ $validation != --package-only ]]; then
+        mkdir -p "$stage/fixtures"
+        cp "$repo/tests/fixtures/analysis/"{nasa-astronaut.jpg,README.md} "$stage/fixtures/"
+    fi
 else
     copy_binary "$app/editroom.exe" "$bundle/bin/editroom.exe"
 fi
-for runner in "${test_runners[@]}"; do
-    copy_binary "$app/$runner.exe" "$bundle/bin/$runner.exe"
-done
+if [[ $validation != --package-only ]]; then
+    for runner in "${test_runners[@]}"; do
+        copy_binary "$app/$runner.exe" "$bundle/bin/$runner.exe"
+    done
+fi
 copy_binary "$prefix/bin/ffmpeg.exe" "$bundle/bin/ffmpeg.exe"
 for module in core avformat gdk plus sdl2 xml; do
     copy_binary "$prefix/lib/mlt/libmlt$module.dll" "$bundle/lib/mlt/libmlt$module.dll"
@@ -269,7 +277,7 @@ if [[ $frontend == qt ]]; then
     mkdir -p "$sources/Vendor"
     cp -R "$repo/Vendor/libfacedetection" "$sources/Vendor/"
     cp "$repo/scripts/windows/portable-qt-readme.txt" "$bundle/README.txt"
-    cp "$repo/scripts/windows/Editroom.cmd" "$bundle/"
+    cp "$repo/scripts/windows/Editroom.ico" "$bundle/"
     cp "$repo/scripts/windows/editroom-shortcut.ps1" "$bundle/"
     cp "$repo/scripts/windows/editroom-open-with.ps1" "$bundle/"
 else
@@ -416,13 +424,15 @@ git -C "$repo" archive --format=zip --output="$(cygpath -am "$sources/Editroom-s
 
 # Run tests after copying the executable, MLT modules and DLLs into their final layout.
 # A native Windows PATH ensures the result works on a computer without MSYS2.
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
-        -File "$(cygpath -aw "$repo/scripts/windows/verify-portable.ps1")" \
-    -Bundle "$(cygpath -aw "$bundle")" -Frontend "$frontend"
+if [[ $validation != --package-only ]]; then
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+            -File "$(cygpath -aw "$repo/scripts/windows/verify-portable.ps1")" \
+        -Bundle "$(cygpath -aw "$bundle")" -Frontend "$frontend"
+    for runner in "${test_runners[@]}"; do
+        rm -- "$bundle/bin/$runner.exe"
+    done
+fi
 "$prefix/bin/ffmpeg.exe" -hide_banner -muxers > "$sources/ffmpeg-muxers.txt" 2>&1
-for runner in "${test_runners[@]}"; do
-    rm -- "$bundle/bin/$runner.exe"
-done
 (cd "$bundle" && find . -type f ! -name FILE-SHA256SUMS.txt -print0 | sort -z | \
     xargs -0 sha256sum > FILE-SHA256SUMS.txt)
 

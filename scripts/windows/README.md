@@ -92,9 +92,9 @@ bash scripts/windows/package-windows.sh build/release build/windows-deps dist/qt
 bash scripts/windows/package-windows.sh build/release build/windows-deps dist/gtk local gtk
 ```
 
-Qt 主包解压后运行 `Editroom/Editroom.cmd` 或 `Editroom/bin/editroom_qt.exe`；GTK 基准 ZIP 保留 `Editroom/bin/editroom.exe`。默认打包目标为 Qt，显式 `gtk` 才打参考包。SDR H.264 使用 Windows Media Foundation，SDR HEVC 使用 Kvazaar。Windows N 版需要安装 Media Feature Pack 才能使用 H.264 编码。`cmake --install` 仅安装应用目标与翻译，不等于完整运行库部署，最终发行必须用打包脚本。
+Qt 主包解压后运行 `Editroom/Editroom.exe` 或 `Editroom/bin/editroom_qt.exe`；GTK 基准 ZIP 保留 `Editroom/bin/editroom.exe`。默认打包目标为 Qt，显式 `gtk` 才打参考包。SDR H.264 使用 Windows Media Foundation，SDR HEVC 使用 Kvazaar。Windows N 版需要安装 Media Feature Pack 才能使用 H.264 编码。`cmake --install` 仅安装应用目标与翻译，不等于完整运行库部署，最终发行必须用打包脚本。
 
-便携包不自动修改开始菜单。可在包根 PowerShell 执行 `.\editroom-shortcut.ps1` 创建当前用户 `Editroom.lnk`，它直接指向 Qt EXE，不需管理员；用 `-Remove` 撤销，`-WhatIf` 预览。已有其他安装的同名快捷方式会被拒绝覆盖，移动便携目录前先移除旧快捷方式。此为便携方案，不提供 MSI/自动安装器。
+便携包不自动修改开始菜单。可在包根 PowerShell 执行 `.\editroom-shortcut.ps1` 创建当前用户 `Editroom.lnk`，它直接指向 Qt EXE，不需管理员；用 `-Remove` 撤销，`-WhatIf` 预览。已有其他安装的同名快捷方式会被拒绝覆盖，移动便携目录前先移除旧快捷方式。Windows 发行另提供离线 NSIS 安装器。
 
 `python scripts/windows/verify-release-artifacts.py dist/qt dist/gtk` 独立验证四个最终 ZIP 的 SHA-256、CRC、文件清单、对应源码覆盖与禁入运行库；工作流在上传产物前执行。编码器全集见源码 ZIP 的 `ffmpeg-encoders.txt`，封装器全集见 `ffmpeg-muxers.txt`；程序可用导出格式仍由应用支持范围决定。
 
@@ -103,3 +103,7 @@ Qt 主包解压后运行 `Editroom/Editroom.cmd` 或 `Editroom/bin/editroom_qt.e
 Windows 的 HLG 导出先在请求尺寸和帧率上探测 NVENC，再探测 AMF。两者使用显卡驱动提供的运行库，当作可选功能动态加载。当前验证环境可使用两条路径输出 10 位 HLG。导出会先回读并检查 Main10、位深、画幅、帧率和色彩信息，再替换目标文件。源码包附对应的固定版本接口头文件、校验值和许可证。[NVIDIA 接口头文件](https://github.com/FFmpeg/nv-codec-headers/tree/n13.0.19.0) [AMD AMF 接口头文件](https://github.com/GPUOpen-LibrariesAndSDKs/AMF/tree/v1.5.2)
 
 参考 [MSYS2 GitHub Action](https://github.com/msys2/setup-msys2)、[GitHub Release 管理](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) 和 [FFmpeg 分发说明](https://ffmpeg.org/legal.html)。
+
+Qt 发行包根目录的 `Editroom.exe` 是无控制台的图形启动器，`bin/editroom_qt.exe` 也可直接打开。命令行诊断入口是 `bin/editroom_cli.exe`。已有 `bin/editroom_qt.exe --mcp` 配置继续支持重定向的标准输入输出。无控制台的界面诊断写到当前用户的 Editroom 应用数据目录下的 `logs/editroom.log`。
+
+使用 `package-windows.sh <应用构建> <媒体构建> <输出目录> v1.0.0 qt --package-only` 可仅打包，原调用仍执行原来的包内验收。离线安装器沿用同一便携 ZIP 的文件。运行 `python scripts/windows/build-installer.py --help` 查看 NSIS 编译器、许可和对应源包参数。安装支持浏览或填写目录，默认创建桌面快捷方式，在组件页可关闭。卸载只移除自己的发行文件及仍指向本安装的快捷方式，保留工作区和用户数据。运行 `python scripts/windows/make-icon.py` 可从已有品牌源图再生 Windows 图标。

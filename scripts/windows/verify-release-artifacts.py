@@ -63,7 +63,8 @@ def verify(directory):
                      'mlt-patches-sha256.txt', 'MSYS2-sources/SHA256SUMS.txt']
         if 'windows-qt-' in runtime.name:
             manifests.append('Qt-sources/SHA256SUMS.txt')
-            for name in ('Editroom.cmd', 'editroom-shortcut.ps1', 'bin/platforms/qwindows.dll',
+            launchers = ('Editroom.exe', 'Editroom.ico', 'bin/editroom_cli.exe') if 'Editroom/Editroom.exe' in names else ('Editroom.cmd',)
+            for name in (*launchers, 'editroom-shortcut.ps1', 'bin/platforms/qwindows.dll',
                          'bin/qml/QtQuick/qmldir', 'bin/translations/editroom_zh_CN.qm',
                          'licenses/qt-translations/licenseRule.json',
                          'licenses/qt-third-party/inventory.json'):

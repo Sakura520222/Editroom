@@ -33,7 +33,8 @@ try {
         $shortcut.WorkingDirectory = Split-Path -Parent $executablePath
         $shortcut.Arguments = ''
         $shortcut.Description = 'Editroom Qt video editor'
-        $shortcut.IconLocation = "$executablePath,0"
+        $icon = Join-Path (Split-Path -Parent $shortcut.WorkingDirectory) 'Editroom.ico'
+        $shortcut.IconLocation = if (Test-Path -LiteralPath $icon -PathType Leaf) { "$icon,0" } else { "$executablePath,0" }
         $shortcut.Save()
     }
 } finally {

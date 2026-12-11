@@ -1,6 +1,6 @@
 Editroom Qt for Windows
 
-Extract the whole archive and run Editroom.cmd or bin\editroom_qt.exe. Keep bin, lib and share
+Extract the whole archive and run Editroom.exe or bin\editroom_qt.exe. Keep bin, lib and share
 together when moving the application. H.264 export uses Windows Media
 Foundation. Windows N editions require the Media Feature Pack.
 
