@@ -569,6 +569,17 @@ ErGradeLut *er_grade_bake(const ErColorGrade *grade, const char *project_directo
     return result;
 }
 
+void er_grade_apply_rgba16(const ErGradeLut *lut, guint16 *pixels, gsize count)
+{
+    for (gsize i = 0; i < count; ++i, pixels += 4) {
+        const double input[] = {pixels[0] / 65535.0, pixels[1] / 65535.0, pixels[2] / 65535.0};
+        double output[3];
+        er_grade_lut_sample(lut, input, output);
+        for (unsigned c = 0; c < 3; ++c)
+            pixels[c] = (guint16)lround(CLAMP(output[c], 0, 1) * 65535);
+    }
+}
+
 void er_grade_apply_rgba(const ErGradeLut *lut, guint8 *pixels, gsize count)
 {
     for (gsize i = 0; i < count; i++, pixels += 4) {

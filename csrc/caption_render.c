@@ -1,6 +1,7 @@
 #include "caption_render.h"
 
 #include "captions.h"
+#include "hdr_preview.h"
 
 #include <math.h>
 #include <pango/pangocairo.h>
@@ -20,6 +21,7 @@ typedef struct {
     ErCaptionStyle style;
     double fps;
     int visible_width, visible_height;
+    gboolean hlg;
     gint *failed;
     GMutex lock;
     CaptionRaster raster;
@@ -151,7 +153,7 @@ static gboolean build_raster(CaptionPlan *plan, const ErTimelineCaption *caption
     return TRUE;
 }
 
-static void blend(uint8_t *image, int width, const CaptionRaster *raster)
+static void blend(uint8_t *image, int width, const CaptionRaster *raster, gboolean hlg)
 {
     if (!raster->surface)
         return;
@@ -160,12 +162,18 @@ static void blend(uint8_t *image, int width, const CaptionRaster *raster)
     const int stride = cairo_image_surface_get_stride(surface);
     for (int y = 0; y < cairo_image_surface_get_height(surface); y++) {
         const guint32 *source = (const guint32 *)(data + stride * y);
-        uint8_t *target = image + ((gsize)(raster->top + y) * width + raster->left) * 4;
+        uint8_t *target = image + ((gsize)(raster->top + y) * width + raster->left) * (hlg ? 8 : 4);
         for (int x = 0; x < cairo_image_surface_get_width(surface); x++) {
             guint32 pixel = source[x];
             unsigned alpha = pixel >> 24;
             if (!alpha)
                 continue;
+            if (hlg) {
+                double rgb[] = {((pixel >> 16) & 255) / (double)alpha,
+                                ((pixel >> 8) & 255) / (double)alpha, (pixel & 255) / (double)alpha};
+                er_hlg_blend_srgb((guint16 *)target + 4 * x, rgb, alpha / 255.0);
+                continue;
+            }
             unsigned inverse = 255 - alpha;
             uint8_t *p = &target[4 * x];
             p[0] = ((pixel >> 16) & 255) + (p[0] * inverse + 127) / 255;
@@ -185,16 +193,17 @@ static int caption_image(mlt_frame frame, uint8_t **image, mlt_image_format *for
     const ErTimelineCaption *caption = caption_at(plan, time);
     if (!caption)
         return mlt_frame_get_image(frame, image, format, width, height, writable);
-    *format = mlt_image_rgba;
+    const mlt_image_format working = plan->hlg ? mlt_image_rgba64 : mlt_image_rgba;
+    *format = working;
     int result = mlt_frame_get_image(frame, image, format, width, height, 1);
-    if (!result && *image && *format == mlt_image_rgba && *width > 0 && *height > 0) {
+    if (!result && *image && *format == working && *width > 0 && *height > 0) {
         int visible_width = plan->visible_width > 0 ? MIN(*width, plan->visible_width) : *width;
         int visible_height = plan->visible_height > 0 ? MIN(*height, plan->visible_height) : *height;
         gint highlighted = highlighted_word(&plan->style, caption, time);
         g_mutex_lock(&plan->lock);
         gboolean ready = build_raster(plan, caption, highlighted, visible_width, visible_height);
         if (ready)
-            blend(*image, *width, &plan->raster);
+            blend(*image, *width, &plan->raster, plan->hlg);
         g_mutex_unlock(&plan->lock);
         if (ready)
             return 0;
@@ -212,7 +221,7 @@ static mlt_frame caption_frame(mlt_filter filter, mlt_frame frame)
 }
 
 gboolean er_caption_attach(mlt_service output, const ErProject *project, int visible_width,
-                            int visible_height, gint *failed, GError **error)
+                            int visible_height, gboolean hlg, gint *failed, GError **error)
 {
     ErCaptionStyle style;
     if (!er_project_get_caption_style(project, &style) || style.hidden)
@@ -228,6 +237,7 @@ gboolean er_caption_attach(mlt_service output, const ErProject *project, int vis
         plan->fps = project->fps;
         plan->visible_width = visible_width;
         plan->visible_height = visible_height;
+        plan->hlg = hlg;
         plan->failed = failed;
         g_mutex_init(&plan->lock);
         filter->process = caption_frame;

@@ -1,4 +1,5 @@
 #include "clip_effects.h"
+#include "hdr_preview.h"
 #include "clip_grade.h"
 
 #include <cairo.h>
@@ -328,11 +329,16 @@ static int adjust_get_image(mlt_frame frame, uint8_t **pixels, mlt_image_format 
                             int *width, int *height, int writable)
 {
     mlt_filter filter = mlt_frame_pop_service(frame);
-    *format = mlt_image_rgba;
+    mlt_properties props = MLT_FILTER_PROPERTIES(filter);
+    mlt_image_format working = mlt_properties_get_int(props, "editroom-hlg") ? mlt_image_rgba64 : mlt_image_rgba;
+    *format = working;
     const int result = mlt_frame_get_image(frame, pixels, format, width, height, 1);
-    if (!result && *pixels && *format == mlt_image_rgba && *width > 0 && *height > 0) {
-        const ErGradeLut *lut = mlt_properties_get_data(MLT_FILTER_PROPERTIES(filter), "editroom-adjust", NULL);
-        er_grade_apply_rgba(lut, *pixels, (gsize)*width * *height);
+    if (!result && *pixels && *format == working && *width > 0 && *height > 0) {
+        const ErGradeLut *lut = mlt_properties_get_data(props, "editroom-adjust", NULL);
+        if (working == mlt_image_rgba64)
+            er_grade_apply_rgba16(lut, (guint16 *)*pixels, (gsize)*width * *height);
+        else
+            er_grade_apply_rgba(lut, *pixels, (gsize)*width * *height);
     }
     (void)writable;
     return result;
@@ -345,7 +351,7 @@ static mlt_frame adjust_process(mlt_filter filter, mlt_frame frame)
     return frame;
 }
 
-gboolean er_clip_attach_adjust(mlt_producer source, const ErClip *clip)
+gboolean er_clip_attach_adjust(mlt_producer source, const ErClip *clip, gboolean hlg)
 {
     gboolean hue_changes = FALSE;
     for (guint i = 0; clip->hue_saturation.present && clip->hue_saturation.on && i < ER_HUE_RANGE_COUNT; i++) {
@@ -365,6 +371,7 @@ gboolean er_clip_attach_adjust(mlt_producer source, const ErClip *clip)
     mlt_filter filter = mlt_filter_new();
     if (!filter)
         return FALSE;
+    mlt_properties_set_int(MLT_FILTER_PROPERTIES(filter), "editroom-hlg", hlg);
     mlt_properties_set_data(MLT_FILTER_PROPERTIES(filter), "editroom-adjust", g_steal_pointer(&lut), 0,
                             (mlt_destructor)er_grade_lut_free, NULL);
     filter->process = adjust_process;
@@ -457,6 +464,7 @@ typedef struct {
     GBytes *alpha;
     int width, height;
     double aspect;
+    gboolean hlg;
 } KeyMask;
 
 static GBytes *draw_mask(const KeyMask *effect, int width, int height, double aspect)
@@ -532,9 +540,10 @@ static int key_mask_get_image(mlt_frame frame, uint8_t **pixels, mlt_image_forma
     double sar = mlt_frame_get_aspect_ratio(frame);
     if (natural_w > 0 && natural_h > 0 && sar > 0)
         aspect = natural_w * sar / natural_h;
-    *format = mlt_image_rgba;
+    const mlt_image_format working = effect->hlg ? mlt_image_rgba64 : mlt_image_rgba;
+    *format = working;
     int result = mlt_frame_get_image(frame, pixels, format, width, height, 1);
-    if (result || !*pixels || *format != mlt_image_rgba || *width < 1 || *height < 1)
+    if (result || !*pixels || *format != working || *width < 1 || *height < 1)
         return result ? result : 1;
     const gboolean masked = effect->mask.present && effect->mask.on;
     const gboolean keyed = effect->key.present && effect->key.on;
@@ -547,6 +556,24 @@ static int key_mask_get_image(mlt_frame frame, uint8_t **pixels, mlt_image_forma
     double low = 0.32 * (1 - effect->key.threshold / 100) + 0.02;
     double high = low + 0.01 + effect->key.feather * 0.003;
     gsize length = (gsize)*width * *height;
+    if (effect->hlg) {
+        guint16 *deep = (guint16 *)*pixels;
+        for (gsize i = 0; i < length; ++i, deep += 4) {
+            double alpha = coverage ? coverage[i] / 255.0 : 1;
+            if (keyed) {
+                /* The Swift HDR key is evaluated in linear Rec.2020 before
+                 * the picture is converted to HLG for grading. */
+                double screen = er_hlg_decode16(deep[channel]);
+                double amount = screen - er_hlg_decode16(MAX(deep[0], deep[other]));
+                if (amount > 0) {
+                    alpha *= 1 - smooth_step(low, high, amount);
+                    deep[channel] = er_hlg_encode16(screen - amount * smooth_step(0, high, amount));
+                }
+            }
+            deep[3] = (guint16)lround(deep[3] * alpha);
+        }
+        return 0;
+    }
     for (gsize i = 0; i < length; i++, pixel += 4) {
         double alpha = coverage ? coverage[i] / 255.0 : 1;
         if (keyed) {
@@ -564,6 +591,9 @@ static int key_mask_get_image(mlt_frame frame, uint8_t **pixels, mlt_image_forma
 
 static mlt_frame key_mask_process(mlt_filter filter, mlt_frame frame)
 {
+    const KeyMask *effect = mlt_properties_get_data(MLT_FILTER_PROPERTIES(filter), "editroom-key-mask", NULL);
+    if (effect->hlg)
+        mlt_properties_set_int(MLT_FRAME_PROPERTIES(frame), ER_HLG_ALPHA_PROPERTY, 1);
     mlt_frame_push_service(frame, filter);
     mlt_frame_push_get_image(frame, key_mask_get_image);
     return frame;
@@ -577,7 +607,7 @@ static void key_mask_free(void *data)
     g_free(effect);
 }
 
-gboolean er_clip_attach_key_mask(mlt_producer source, mlt_profile profile, const ErClip *clip)
+gboolean er_clip_attach_key_mask(mlt_producer source, mlt_profile profile, const ErClip *clip, gboolean hlg)
 {
     if (!(clip->mask.present && clip->mask.on) && !(clip->chroma_key.present && clip->chroma_key.on))
         return TRUE;
@@ -587,6 +617,7 @@ gboolean er_clip_attach_key_mask(mlt_producer source, mlt_profile profile, const
     KeyMask *effect = g_new0(KeyMask, 1);
     effect->mask = clip->mask;
     effect->key = clip->chroma_key;
+    effect->hlg = hlg;
     effect->canvas_width = profile->width;
     effect->canvas_height = profile->height;
     effect->fitted_aspect = (double)profile->width / profile->height;

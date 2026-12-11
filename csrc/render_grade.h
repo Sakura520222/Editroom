@@ -5,6 +5,7 @@
 
 #include "clip_grade.h"
 
-gboolean er_grade_attach(mlt_producer producer, const ErColorGrade *grade, const char *directory);
+gboolean er_grade_attach(mlt_producer producer, const ErColorGrade *grade, const char *directory,
+                         gboolean hlg);
 
 #endif

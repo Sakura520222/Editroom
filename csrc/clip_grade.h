@@ -32,6 +32,7 @@ ErGradeLut *er_grade_lut_generate(guint size, ErGradeLutTransform transform, gco
 void er_grade_lut_free(ErGradeLut *lut);
 void er_grade_lut_sample(const ErGradeLut *lut, const double in[3], double out[3]);
 void er_grade_apply_rgba(const ErGradeLut *lut, guint8 *pixels, gsize count);
+void er_grade_apply_rgba16(const ErGradeLut *lut, guint16 *pixels, gsize count);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(ErColorGrade, er_color_grade_free)
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(ErGradeLut, er_grade_lut_free)

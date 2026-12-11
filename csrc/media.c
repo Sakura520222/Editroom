@@ -69,7 +69,7 @@ struct ErMedia {
     gint color_failed;
     mlt_position length, play_end;
     mlt_consumer player;
-    gboolean hdr, uses_proxies;
+    gboolean hdr, hdr_layers, uses_proxies;
     GMutex frame_lock;
     PlaybackFrame play_frames[4];
     guint play_frame_start, play_frame_count;
@@ -91,6 +91,8 @@ typedef struct {
     ErTextShadow shadow;
     GArray *duck_knots;
     int canvas_width, canvas_height;
+    gboolean hlg;
+    gint *color_failed;
     double start, fps, gain, canvas_aspect;
 } ClipEnvelope;
 
@@ -153,6 +155,21 @@ static int fade_get_image(mlt_frame frame, uint8_t **pixels, mlt_image_format *f
         opacity *= 1 - er_transition_progress(&transition->conceal, time);
     if (opacity >= 1 && wipe >= 1 && !plan->shadow.present)
         return mlt_frame_get_image(frame, pixels, format, width, height, writable);
+
+    if (plan->hlg) {
+        *format = mlt_image_rgba64;
+        if (mlt_frame_get_image(frame, pixels, format, width, height, 1) || !*pixels ||
+            *format != mlt_image_rgba64 || *width < 1 || *height < 1) {
+            g_atomic_int_set(plan->color_failed, TRUE);
+            return 1;
+        }
+        int reveal = (int)round(*width * wipe);
+        guint16 *alpha = (guint16 *)*pixels + 3;
+        for (int y = 0; y < *height; ++y)
+            for (int x = 0; x < *width; ++x, alpha += 4)
+                *alpha = x < reveal ? (guint16)lround(*alpha * opacity) : 0;
+        return 0;
+    }
 
     mlt_properties meta = MLT_FRAME_PROPERTIES(frame);
     int native_width = mlt_properties_get_int(meta, "meta.media.width");
@@ -230,6 +247,8 @@ static mlt_frame fade_process(mlt_filter filter, mlt_frame frame)
 static mlt_frame picture_envelope_process(mlt_filter filter, mlt_frame frame)
 {
     const ClipEnvelope *plan = mlt_properties_get_data(MLT_FILTER_PROPERTIES(filter), "editroom-plan", NULL);
+    if (plan->hlg)
+        mlt_properties_set_int(MLT_FRAME_PROPERTIES(frame), ER_HLG_ALPHA_PROPERTY, 1);
     if (plan->shadow.present) {
         /* Advertise the finished layer's canvas. Save the source geometry
          * for decode, keying and masking inside the get-image stack. */
@@ -453,7 +472,8 @@ static gboolean hlg_asset_matches(const ErProject *project, const ErAsset *asset
 }
 #endif
 
-static gboolean hlg_project_ready(const ErProject *project, GHashTable *colors, GError **error)
+static gboolean hlg_project_ready(const ErProject *project, GHashTable *colors, gboolean *layers,
+                                  GError **error)
 {
     if (!project->hdr)
         return TRUE;
@@ -462,10 +482,15 @@ static gboolean hlg_project_ready(const ErProject *project, GHashTable *colors, 
         return FALSE;
     }
     ErCaptionStyle captions;
+#ifdef G_OS_WIN32
+    *layers = er_project_get_caption_style(project, &captions) && !captions.hidden;
+#else
+    (void)layers;
     if (er_project_get_caption_style(project, &captions) && !captions.hidden) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "HDR 画面暂不支持显示字幕。");
         return FALSE;
     }
+#endif
     g_autoptr(GHashTable) checked = g_hash_table_new(g_direct_hash, g_direct_equal);
     for (guint i = 0; i < project->clips->len; i++) {
         const ErClip *clip = project->clips->pdata[i];
@@ -473,11 +498,29 @@ static gboolean hlg_project_ready(const ErProject *project, GHashTable *colors, 
         if (!track || track->kind != ER_VIDEO || track->hidden)
             continue;
         const ErAsset *asset = er_project_asset(project, clip->asset_id);
+#ifdef G_OS_WIN32
+        if (er_clip_transform_active(clip) || er_clip_effective_shadow(clip).present || clip->freeze) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+                                "HDR 画面暂不支持片段变换、投影或冻结。");
+            return FALSE;
+        }
+        gboolean graphic = clip->kind == ER_CLIP_SOLID || clip->kind == ER_CLIP_TEXT;
+        *layers |= graphic || clip->fade_in > 0 || clip->fade_out > 0 || clip->transition_in ||
+                   (clip->grade && !clip->grade->off) ||
+                   (clip->hue_saturation.present && clip->hue_saturation.on) ||
+                   (clip->levels.present && clip->levels.on) || (clip->mask.present && clip->mask.on) ||
+                   (clip->chroma_key.present && clip->chroma_key.on);
+        if (graphic)
+            continue;
+        if (!asset || asset->kind != ER_MEDIA_VIDEO || clip->kind != ER_CLIP_MEDIA) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+                                "HDR 时间线支持视频、标题和纯色片段。");
+            return FALSE;
+        }
+#else
         if (!asset || asset->kind != ER_MEDIA_VIDEO || clip->kind != ER_CLIP_MEDIA ||
             clip->freeze || clip->reversed || clip->has_ramp ||
-#ifndef G_OS_WIN32
             clip->speed != 1 ||
-#endif
             clip->fade_in > 0 || clip->fade_out > 0 || clip->transition_in ||
             er_clip_transform_active(clip) || (clip->grade && !clip->grade->off) ||
             (clip->hue_saturation.present && clip->hue_saturation.on) || (clip->levels.present && clip->levels.on) ||
@@ -488,6 +531,7 @@ static gboolean hlg_project_ready(const ErProject *project, GHashTable *colors, 
                                 "HDR 画面不支持反向、冻结、变速曲线或画面效果。");
             return FALSE;
         }
+#endif
         if (g_hash_table_add(checked, (gpointer)asset)) {
 #ifdef G_OS_WIN32
             const TimelineSource *source = timeline_source(colors, asset, TRUE, error);
@@ -643,6 +687,8 @@ static gboolean attach_envelope(ErMedia *media, mlt_producer producer, const ErT
     envelope->start = start / envelope->fps;
     envelope->gain = pow(10, db / 20);
     envelope->canvas_aspect = (double)media->profile->width / media->profile->height;
+    envelope->hlg = track->kind == ER_VIDEO && media->hdr_layers;
+    envelope->color_failed = &media->color_failed;
     mlt_filter_set_in_and_out(filter, in, out);
     mlt_properties_set_data(MLT_FILTER_PROPERTIES(filter), "editroom-plan", envelope, 0, free_envelope, NULL);
     gboolean attached = !mlt_producer_attach(producer, filter);
@@ -670,13 +716,16 @@ static mlt_frame ramp_picture_metadata(mlt_filter filter, mlt_frame frame)
 }
 
 static mlt_producer ramp_producer(mlt_profile profile, const ErAsset *asset, const ErTrack *track,
-                                  const ErClip *clip, const char *resource, mlt_position frames)
+                                  const ErClip *clip, const char *resource, mlt_position frames,
+                                  gboolean hlg, int video_index)
 {
-    mlt_producer source = mlt_factory_producer(profile, "loader-nogl", resource);
+    mlt_producer source = mlt_factory_producer(profile, hlg ? "abnormal" : "loader-nogl", resource);
     if (!source)
         return NULL;
     mlt_properties_set_int(MLT_PRODUCER_PROPERTIES(source),
                            track->kind == ER_VIDEO ? "audio_index" : "video_index", -1);
+    if (video_index >= 0)
+        mlt_properties_set_int(MLT_PRODUCER_PROPERTIES(source), "video_index", video_index);
     mlt_chain chain = mlt_chain_init(profile);
     mlt_link timeremap = mlt_factory_link("timeremap", NULL);
     if (!chain || !timeremap) {
@@ -706,6 +755,8 @@ static mlt_producer ramp_producer(mlt_profile profile, const ErAsset *asset, con
     mlt_properties properties = MLT_LINK_PROPERTIES(timeremap);
     mlt_properties_set_lcnumeric(properties, "C");
     mlt_properties_set(properties, "time_map", map->str);
+    if (hlg)
+        mlt_properties_set(properties, "image_mode", "nearest");
     if (track->kind == ER_AUDIO) {
         mlt_filter pitch = mlt_factory_filter(profile, "rbpitch", NULL);
         if (pitch) {
@@ -786,6 +837,7 @@ static mlt_producer file_producer(ErMedia *media, const ErAsset *asset, const Er
     }
     mlt_profile profile = media->profile;
     gboolean convert = FALSE;
+    int video_index = -1;
 #ifdef G_OS_WIN32
     const TimelineSource *color_source = NULL;
     if (track->kind == ER_VIDEO && asset->kind == ER_MEDIA_VIDEO) {
@@ -793,6 +845,8 @@ static mlt_producer file_producer(ErMedia *media, const ErAsset *asset, const Er
         if (!color_source)
             return NULL;
         convert = color_source->convert;
+        if (convert || media->hdr)
+            video_index = color_source->stream;
         if (convert && !(profile = decode_profile(media, color_source->color.matrix))) {
             g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "无法创建源视频色彩配置。");
             return NULL;
@@ -828,20 +882,28 @@ static mlt_producer file_producer(ErMedia *media, const ErAsset *asset, const Er
             mlt_producer_set_in_and_out(producer, 0, frames - 1);
         }
     } else if (clip->has_ramp) {
-        producer = ramp_producer(profile, asset, track, clip, resource, frames);
+        producer = ramp_producer(profile, asset, track, clip, resource, frames,
+                                 media->hdr && track->kind == ER_VIDEO, video_index);
     } else {
         producer = scalar_file_producer(profile, asset, media->hdr && track->kind == ER_VIDEO, clip, resource);
     }
 #ifdef G_OS_WIN32
-    if (producer && color_source && (convert || media->hdr))
-        mlt_properties_set_int(MLT_PRODUCER_PROPERTIES(producer), "video_index", color_source->stream);
+    if (producer && !clip->has_ramp && video_index >= 0)
+        mlt_properties_set_int(MLT_PRODUCER_PROPERTIES(producer), "video_index", video_index);
     if (producer && convert &&
-        !er_timeline_color_attach(producer, &color_source->color, media->hdr, &media->color_failed)) {
+        !er_timeline_color_attach(producer, &color_source->color, media->hdr, media->hdr_layers,
+                                  &media->color_failed)) {
         mlt_producer_close(producer);
         g_set_error(error, G_IO_ERROR, G_IO_ERROR_FAILED, "无法建立视频色彩转换：%s", asset->name);
         return NULL;
     }
 #endif
+    if (producer && !convert && media->hdr_layers && track->kind == ER_VIDEO &&
+        !er_hlg_layer_attach(producer, FALSE, &media->color_failed)) {
+        mlt_producer_close(producer);
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "无法建立高位深 HDR 图层。");
+        return NULL;
+    }
     if (!producer)
         g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "MLT 无法读取素材：%s", asset->path);
     return producer;
@@ -880,7 +942,13 @@ static mlt_producer clip_producer(ErMedia *media, const ErAsset *asset, const Er
         mlt_properties_set_position(properties, "length", source_end);
         mlt_producer_set_in_and_out(producer, 0, source_end - 1);
     }
-    if (track->kind == ER_VIDEO && !er_clip_attach_key_mask(producer, media->profile, clip)) {
+    if (media->hdr_layers && track->kind == ER_VIDEO && clip->kind != ER_CLIP_MEDIA &&
+        !er_hlg_layer_attach(producer, TRUE, &media->color_failed)) {
+        mlt_producer_close(producer);
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "无法建立 HDR 文字或纯色图层。");
+        return NULL;
+    }
+    if (track->kind == ER_VIDEO && !er_clip_attach_key_mask(producer, media->profile, clip, media->hdr_layers)) {
         mlt_producer_close(producer);
         g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "无法创建画面效果滤镜。");
         return NULL;
@@ -1054,12 +1122,13 @@ static gboolean append_interval(ErMedia *media, const ErProject *project, const 
     if (!source)
         return FALSE;
     if (track->kind == ER_VIDEO && clip->kind != ER_CLIP_TEXT &&
-        !er_grade_attach(source, clip->grade, project->directory)) {
+        !er_grade_attach(source, clip->grade, project->directory, media->hdr_layers)) {
         mlt_producer_close(source);
         g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "无法建立调色滤镜。");
         return FALSE;
     }
-    if (track->kind == ER_VIDEO && clip->kind != ER_CLIP_TEXT && !er_clip_attach_adjust(source, clip)) {
+    if (track->kind == ER_VIDEO && clip->kind != ER_CLIP_TEXT &&
+        !er_clip_attach_adjust(source, clip, media->hdr_layers)) {
         mlt_producer_close(source);
         g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "无法建立色彩调整滤镜。");
         return FALSE;
@@ -1095,11 +1164,10 @@ static gboolean compose_roll(ErMedia *media, ErTrackKind kind, int index,
     }
     mlt_properties properties = MLT_TRANSITION_PROPERTIES(transition);
     if (hlg) {
-        /* Skip affine's RGB conversion and pass the highest opaque picture
-         * directly. Black/gaps remain on the original background layer. */
         mlt_service_set_profile(MLT_TRANSITION_SERVICE(transition), media->profile);
         mlt_properties_set_int(properties, "_transition_type", 1);
-        transition->process = choose_hlg_picture;
+        mlt_properties_set_data(properties, "editroom-hlg-failed", &media->color_failed, 0, NULL, NULL);
+        transition->process = media->hdr_layers ? er_hlg_composite : choose_hlg_picture;
     }
     mlt_properties_set_int(properties, "always_active", slot == NULL);
     if (slot)
@@ -1223,6 +1291,10 @@ static gboolean build_graph(ErMedia *media, const ErProject *project, MediaTrack
     mlt_producer background = mlt_factory_producer(media->profile, "abnormal", "color:#000000");
     if (!background)
         goto graph_error;
+    if (media->hdr_layers && !er_hlg_layer_attach(background, TRUE, &media->color_failed)) {
+        mlt_producer_close(background);
+        goto graph_error;
+    }
     mlt_properties_set_position(MLT_PRODUCER_PROPERTIES(background), "length", media->length);
     mlt_producer_set_in_and_out(background, 0, media->length - 1);
     int status = mlt_tractor_set_track(media->tractor, background, 0);
@@ -1265,7 +1337,8 @@ static ErMedia *media_new(const ErProject *project, gboolean captions,
         return NULL;
     }
     g_autoptr(GHashTable) colors = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, g_free);
-    if (!hlg_project_ready(project, colors, error) || !ensure_mlt(error))
+    gboolean layers = FALSE;
+    if (!hlg_project_ready(project, colors, &layers, error) || !ensure_mlt(error))
         return NULL;
     g_autoptr(GHashTable) duck_knots = mode == MEDIA_VIDEO_ONLY ? NULL :
         er_audio_duck_prepare(project, cancellable);
@@ -1274,6 +1347,7 @@ static ErMedia *media_new(const ErProject *project, gboolean captions,
 
     ErMedia *media = g_new0(ErMedia, 1);
     media->hdr = project->hdr;
+    media->hdr_layers = layers;
     media->building_proxy_paths = project->hdr ? NULL : proxy_paths;
     media->building_duck_knots = duck_knots;
     media->building_colors = colors;
@@ -1281,7 +1355,10 @@ static ErMedia *media_new(const ErProject *project, gboolean captions,
     g_mutex_init(&media->frame_lock);
     g_mutex_lock(&factory_lock);
     gboolean built = build_graph(media, project, mode, error) &&
-        (!captions || er_caption_attach(MLT_TRACTOR_SERVICE(media->tractor), project, 0, 0, NULL, error));
+        (!captions || (er_caption_attach(MLT_TRACTOR_SERVICE(media->tractor), project, 0, 0,
+                                         media->hdr_layers, media->hdr_layers ? &media->color_failed : NULL, error) &&
+                      (!media->hdr_layers || er_hlg_output_attach(MLT_TRACTOR_SERVICE(media->tractor),
+                          project->width, project->height, &media->color_failed, error))));
     g_mutex_unlock(&factory_lock);
     media->building_proxy_paths = NULL;
     media->building_duck_knots = NULL;
@@ -2542,7 +2619,10 @@ gboolean er_media_export_with_progress(const ErProject *project, const char *pat
     if (crop && !attach_output_crop(media, output, encoded.width, encoded.height, &failed, error))
         return FALSE;
     if (!audio_only && !er_caption_attach(MLT_TRACTOR_SERVICE(media->tractor), project,
-                                          output.width, output.height, &failed, error))
+                                          output.width, output.height, media->hdr_layers, &failed, error))
+        return FALSE;
+    if (media->hdr_layers && !er_hlg_output_attach(MLT_TRACTOR_SERVICE(media->tractor),
+                                                    output.width, output.height, &media->color_failed, error))
         return FALSE;
     g_autofree char *directory = g_path_get_dirname(filename);
     g_autofree char *temp = new_export_temp(directory, error);
