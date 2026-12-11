@@ -468,6 +468,7 @@ static gboolean verify_hdr(const char *ffmpeg, const char *directory)
     const ErAsset *sdr = copied->assets->pdata[2];
     const ErTrack *picture = copied->video_tracks->pdata[0];
     CHECK(er_project_place(copied, sdr->id, picture->id, NULL, 1.1, &error));
+    /* This small SDR source differs from the fixed sequence canvas. */
     CHECK(!er_media_new(copied, &error) && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED));
     g_clear_error(&error);
     const ErClip *clip = reopened->clips->pdata[0];

@@ -5,6 +5,15 @@
 #include <math.h>
 #include <string.h>
 
+#ifdef G_OS_WIN32
+#include "captions.h"
+#include "clip_time.h"
+#include "media.h"
+#include "project_internal.h"
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#endif
+
 static void ffmpeg_run(const char *const *argv)
 {
     g_autoptr(GError) error = NULL;
@@ -261,8 +270,358 @@ static void verify_log(const char *ffmpeg, const char *source, const char *tagge
     g_assert_nonnull(strstr(error->message, "ProRes RAW"));
 }
 
+#ifdef G_OS_WIN32
+enum { COLOR_W = 256, COLOR_H = 144, COLOR_FPS = 30 };
+
+static void make_timeline_fixture(const char *ffmpeg, const char *file, const char *pix,
+                                  const char *y, const char *u, const char *v,
+                                  const char *transfer, const char *encoder)
+{
+    gboolean gop = g_str_equal(encoder, "mpeg4");
+    gboolean log = g_str_equal(encoder, "prores_ks");
+    const char *primaries = gop ? "bt709" : "bt2020";
+    const char *matrix = gop ? "bt709" : "bt2020nc";
+    g_autofree char *pattern = g_strdup_printf("nullsrc=s=%dx%d:r=%d:d=3,format=%s,"
+        "geq=lum='%s':cb='%s':cr='%s',setparams=range=tv:color_primaries=%s:color_trc=%s:colorspace=%s",
+        COLOR_W, COLOR_H, COLOR_FPS, pix, y, u, v, primaries, transfer, matrix);
+    const char *const command[] = {ffmpeg, "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", pattern,
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=3",
+        "-c:v", encoder, "-pix_fmt", pix, "-c:a", "pcm_s16le", "-color_range", "tv",
+        "-colorspace", matrix, "-color_primaries", primaries, "-color_trc", transfer,
+        gop ? "-g" : "-qscale:v", gop ? "90" : "1",
+        gop ? "-bf" : log ? "-profile:v" : "-threads:v", gop ? "2" : log ? "hq" : "2",
+        gop ? "-sc_threshold" : "-threads:v", gop ? "1000000000" : "2",
+        "-movflags", "+write_colr", file, NULL};
+    ffmpeg_run(command);
+}
+
+static void validate_tags(const char *path, gboolean hdr, gboolean original)
+{
+    AVFormatContext *input = NULL;
+    g_assert_cmpint(avformat_open_input(&input, path, NULL, NULL), >=, 0);
+    g_assert_cmpint(avformat_find_stream_info(input, NULL), >=, 0);
+    int index = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
+    g_assert_cmpint(index, >=, 0);
+    const AVStream *stream = input->streams[index];
+    const AVCodecParameters *p = stream->codecpar;
+    g_assert_cmpint(p->width, ==, COLOR_W);
+    g_assert_cmpint(p->height, ==, COLOR_H);
+    g_assert_true(p->color_range == AVCOL_RANGE_MPEG ||
+                  (original && p->color_range == AVCOL_RANGE_UNSPECIFIED));
+    g_assert_cmpint(p->color_primaries, ==, hdr ? AVCOL_PRI_BT2020 : AVCOL_PRI_BT709);
+    g_assert_cmpint(p->color_trc, ==, hdr ? AVCOL_TRC_ARIB_STD_B67 : AVCOL_TRC_BT709);
+    g_assert_cmpint(p->color_space, ==, hdr ? AVCOL_SPC_BT2020_NCL : AVCOL_SPC_BT709);
+    g_assert_cmpint(p->format, ==, hdr ? AV_PIX_FMT_YUV420P10LE : AV_PIX_FMT_YUV420P);
+    g_assert_cmpint(p->codec_id, ==, original ? AV_CODEC_ID_MPEG4 : hdr ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264);
+    if (original) {
+        AVPacket *packet = av_packet_alloc();
+        unsigned keys = 0;
+        while (av_read_frame(input, packet) >= 0) {
+            if (packet->stream_index == stream->index && (packet->flags & AV_PKT_FLAG_KEY))
+                keys++;
+            av_packet_unref(packet);
+        }
+        av_packet_free(&packet);
+        g_assert_cmpuint(keys, <=, 2);
+        g_print("Long-GOP fixture: %u keyframes over 90 frames.\n", keys);
+    }
+    avformat_close_input(&input);
+}
+
+static ErProject *color_project(gboolean hdr)
+{
+    ErProject *p = er_project_new();
+    p->hdr = hdr;
+    p->width = COLOR_W;
+    p->height = COLOR_H;
+    p->fps = COLOR_FPS;
+    return p;
+}
+
+static const ErClip *place_color(ErProject *p, const char *file, double at, double offset, double length)
+{
+    g_autoptr(GError) error = NULL;
+    g_autoptr(ErAsset) probe = er_media_probe(file, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(probe);
+    const ErAsset *asset = er_project_add_asset(p, probe, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(asset);
+    const ErTrack *video = p->video_tracks->pdata[0], *audio = p->audio_tracks->pdata[0];
+    const ErClip *clip = er_project_place_span(p, asset->id, video->id, asset->has_audio ? audio->id : NULL,
+                                              at, offset, length, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(clip);
+    return clip;
+}
+
+static GBytes *color_picture(ErMedia *media, int frame)
+{
+    g_autoptr(GError) error = NULL;
+    int w, h;
+    GBytes *image = er_media_seek(media, (double)frame / COLOR_FPS, COLOR_W, COLOR_H, &w, &h, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(image);
+    g_assert_cmpint(w, ==, COLOR_W);
+    g_assert_cmpint(h, ==, COLOR_H);
+    return image;
+}
+
+static int color_sample(GBytes *image, int x, int y, int channel)
+{
+    const guint8 *bytes = g_bytes_get_data(image, NULL);
+    return bytes[((gsize)y * COLOR_W + x) * 4 + channel];
+}
+
+static int compare_patches(GBytes *a, GBytes *b)
+{
+    int worst = 0;
+    for (int x = 32; x < COLOR_W; x += 64)
+        for (int c = 0; c < 3; ++c)
+            worst = MAX(worst, ABS(color_sample(a, x, 50, c) - color_sample(b, x, 50, c)));
+    return worst;
+}
+
+static void verify_playback_cut(ErMedia *media)
+{
+    const int first = 24, last = 40;
+    g_autoptr(GPtrArray) expected = g_ptr_array_new_with_free_func((GDestroyNotify)g_bytes_unref);
+    for (int i = first; i < last; ++i)
+        g_ptr_array_add(expected, color_picture(media, i));
+    g_autoptr(GError) error = NULL;
+    g_assert_true(er_media_play_to(media, (double)first / COLOR_FPS, (double)last / COLOR_FPS,
+                                  COLOR_W, COLOR_H, &error));
+    gboolean before = FALSE, after = FALSE, ended = FALSE;
+    unsigned count = 0;
+    gint64 deadline = g_get_monotonic_time() + 5 * G_USEC_PER_SEC;
+    while (!ended && g_get_monotonic_time() < deadline) {
+        int w = 0, h = 0;
+        double time = 0;
+        g_autoptr(GBytes) image = er_media_playback_frame(media, &time, &w, &h, &ended);
+        if (!image) {
+            g_usleep(4000);
+            continue;
+        }
+        int frame = (int)lround(time * COLOR_FPS);
+        g_assert_cmpint(w, ==, COLOR_W);
+        g_assert_cmpint(h, ==, COLOR_H);
+        g_assert_cmpint(frame, >=, first);
+        g_assert_cmpint(frame, <, last);
+        g_assert_cmpint(compare_patches(image, expected->pdata[frame - first]), <=, 3);
+        before |= frame < COLOR_FPS;
+        after |= frame >= COLOR_FPS;
+        count++;
+    }
+    er_media_stop(media);
+    g_assert_true(ended && before && after);
+    g_print("Playback/seek agreed on both sides of the cut (%u presented frames).\n", count);
+}
+
+static void verify_main10(const char *ffmpeg, const char *output, const char *raw)
+{
+    const char *const extract[] = {ffmpeg, "-v", "error", "-nostdin", "-y", "-i", output, "-an",
+                                  "-pix_fmt", "yuv420p10le", "-f", "rawvideo", raw, NULL};
+    ffmpeg_run(extract);
+    g_autofree char *data = NULL;
+    g_autoptr(GError) error = NULL;
+    gsize size = 0;
+    g_assert_true(g_file_get_contents(raw, &data, &size, &error));
+    g_assert_no_error(error);
+    const gsize frame = (gsize)COLOR_W * COLOR_H * 3;
+    g_assert_cmpuint(size, ==, frame * 150);
+    const int sdr_white = AV_RL16(data + frame * 15 + 2 * (50 * COLOR_W + 32));
+    const int pq_white = AV_RL16(data + frame * 69 + 2 * (50 * COLOR_W + 160));
+    const int pq_high = AV_RL16(data + frame * 69 + 2 * (50 * COLOR_W + 224));
+    const char *colored = data + frame * 15;
+    const int red_y = AV_RL16(colored + 2 * (50 * COLOR_W + 224));
+    const int red_u = AV_RL16(colored + COLOR_W * COLOR_H * 2 + 2 * (25 * (COLOR_W / 2) + 112));
+    const int red_v = AV_RL16(colored + COLOR_W * COLOR_H * 5 / 2 + 2 * (25 * (COLOR_W / 2) + 112));
+    unsigned bits = 0;
+    for (int x = 20; x < COLOR_W - 20; ++x)
+        bits |= 1u << (AV_RL16(data + frame * 45 + 2 * (50 * COLOR_W + x)) & 3);
+    g_print("Main10 Y': SDR white %d, PQ 203-nit patch %d, PQ highlight %d, low bits 0x%x.\n",
+            sdr_white, pq_white, pq_high, bits);
+    g_assert_cmpint(ABS(sdr_white - 721), <=, 12);
+    g_assert_cmpint(ABS(pq_white - 721), <=, 12);
+    g_assert_cmpint(pq_high, >, pq_white + 80);
+    g_assert_cmpint(bits, ==, 15);
+    /* Rec.709 limited 119/101/174 through linear RGB into Rec.2020 HLG. */
+    g_print("Main10 Y'CbCr for the saturated SDR patch: %d/%d/%d.\n", red_y, red_u, red_v);
+    g_assert_cmpint(ABS(red_y - 492), <=, 16);
+    g_assert_cmpint(ABS(red_u - 425), <=, 16);
+    g_assert_cmpint(ABS(red_v - 601), <=, 16);
+}
+
+static void verify_mixed_export(const char *ffmpeg, ErProject *project, ErMedia *preview,
+                                 const char *output, const char *raw)
+{
+    g_autoptr(GError) error = NULL;
+    if (!er_media_export_as(project, output, ER_EXPORT_H264, &error)) {
+        if (!project->hdr)
+            g_assert_no_error(error);
+        g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+        g_assert_false(g_file_test(output, G_FILE_TEST_EXISTS));
+        g_print("No tested Main10 encoder. Converted preview passed; encoded HDR check skipped.\n");
+        return;
+    }
+    validate_tags(output, project->hdr, FALSE);
+    g_autoptr(ErProject) decoded = color_project(project->hdr);
+    place_color(decoded, output, 0, 0, er_project_duration(project));
+    g_autoptr(ErMedia) reimport = er_media_new(decoded, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(reimport);
+    const int indices[] = {24, 8, 29, 30, 53, 60, 69, 74, 75, 91, 111, 128, 142, 60, 15};
+    int worst = 0;
+    for (unsigned i = 0; i < G_N_ELEMENTS(indices); ++i) {
+        g_autoptr(GBytes) before = color_picture(preview, indices[i]);
+        g_autoptr(GBytes) after = color_picture(reimport, indices[i]);
+        worst = MAX(worst, compare_patches(before, after));
+    }
+    g_print("%s preview/export worst RGB patch delta %d.\n", project->hdr ? "Main10 HLG" : "Rec.709 SDR", worst);
+    g_assert_cmpint(worst, <=, project->hdr ? 8 : 14);
+    if (project->hdr)
+        verify_main10(ffmpeg, output, raw);
+}
+
+static void verify_color_timeline(const char *ffmpeg, const char *dir)
+{
+    g_autoptr(GError) error = NULL;
+    g_autofree char *sdr = g_build_filename(dir, "长 GOP SDR.mov", NULL);
+    g_autofree char *hlg = g_build_filename(dir, "HLG.mkv", NULL);
+    g_autofree char *pq = g_build_filename(dir, "PQ.mkv", NULL);
+    g_autofree char *prores = g_build_filename(dir, "ProRes.mov", NULL);
+    g_autofree char *log = g_build_filename(dir, "Apple Log.mov", NULL);
+    g_autofree char *log2 = g_build_filename(dir, "Apple Log 2.mov", NULL);
+    g_autofree char *invalid = g_build_filename(dir, "invalid.mov", NULL);
+    g_autofree char *srt = g_build_filename(dir, "captions.srt", NULL);
+    g_autofree char *sdr_out = g_build_filename(dir, "Rec709.mp4", NULL);
+    g_autofree char *caption_out = g_build_filename(dir, "Rec709-subtitle.mp4", NULL);
+    g_autofree char *hlg_out = g_build_filename(dir, "Main10.mp4", NULL);
+    g_autofree char *raw = g_build_filename(dir, "main10.raw", NULL);
+    make_timeline_fixture(ffmpeg, sdr, "yuv420p", "if(lt(X,64),235,68+N)",
+                          "if(lt(X,96),128,101)", "if(lt(X,96),128,174)", "bt709", "mpeg4");
+    make_timeline_fixture(ffmpeg, hlg, "yuv420p10le", "665+floor(X/2)+mod(N,12)", "512", "512", "arib-std-b67", "ffv1");
+    make_timeline_fixture(ffmpeg, pq, "yuv420p10le", "if(lt(X,64),65,if(lt(X,128),380,if(lt(X,192),572,753)))",
+                          "512", "512", "smpte2084", "ffv1");
+    make_timeline_fixture(ffmpeg, prores, "yuv422p10le", "if(lt(X,64),196,if(lt(X,128),492,if(lt(X,192),672,469)))",
+                          "if(lt(X,96),512,444)", "if(lt(X,96),512,566)", "unknown", "prores_ks");
+    const char marker[] = "com.apple.rec2020.apple-log", marker2[] = "com.apple.apple-wide-gamut.apple-log";
+    write_log_movie(prores, log, "apch", marker, sizeof marker - 1, FALSE, FALSE);
+    write_log_movie(prores, log2, "apch", marker2, sizeof marker2 - 1, FALSE, FALSE);
+    write_log_movie(prores, invalid, "apch", marker, sizeof marker - 1, TRUE, FALSE);
+    validate_tags(sdr, FALSE, TRUE);
+    const char *files[] = {sdr, hlg, pq, log, log2};
+    for (int hdr = 0; hdr <= 1; ++hdr) {
+        g_autoptr(ErProject) project = color_project(hdr);
+        g_autofree char *pq_id = NULL;
+        for (unsigned i = 0; i < G_N_ELEMENTS(files); ++i) {
+            const ErClip *clip = place_color(project, files[i], i, i == 0 ? 1.2 : 0.2, 1);
+            if (i == 2)
+                pq_id = g_strdup(clip->id);
+        }
+        g_assert_true(er_project_set_speed(project, pq_id, 2, &error));
+        g_autoptr(ErMedia) media = er_media_new(project, &error);
+        g_assert_no_error(error);
+        g_assert_nonnull(media);
+        g_autoptr(GBytes) before_gap = color_picture(media, 74), gap = color_picture(media, 75);
+        g_assert_cmpint(color_sample(before_gap, 224, 50, 0), >, 80);
+        g_assert_cmpint(color_sample(gap, 224, 50, 0), <, 5);
+        verify_playback_cut(media);
+        verify_mixed_export(ffmpeg, project, media, hdr ? hlg_out : sdr_out, raw);
+        if (hdr)
+            continue;
+        g_autoptr(GBytes) apple1 = color_picture(media, 103), apple2 = color_picture(media, 133);
+        g_assert_cmpint(ABS(color_sample(apple1, 224, 50, 0) - 167), <=, 4);
+        g_assert_cmpint(ABS(color_sample(apple2, 224, 50, 2) - 14), <=, 4);
+        ErLevelsAdjust levels = {.present = TRUE, .on = TRUE, .black = 12, .white = 240, .gamma = 0.7};
+        g_assert_true(er_project_set_levels(project, pq_id, &levels, &error));
+        g_autoptr(ErMedia) graded = er_media_new(project, &error);
+        g_assert_no_error(error);
+        g_autoptr(GBytes) plain = color_picture(media, 69), grade = color_picture(graded, 69);
+        g_assert_cmpint(compare_patches(plain, grade), >, 8);
+        g_assert_true(g_file_set_contents(srt, "1\n00:00:00,200 --> 00:00:01,200\nHDR subtitle\n", -1, &error));
+        g_assert_true(er_project_import_srt(project, pq_id, srt, &error));
+        g_autoptr(ErMedia) captioned = er_media_new(project, &error);
+        g_assert_no_error(error);
+        g_autoptr(GBytes) caption = color_picture(captioned, 69);
+        unsigned changed = 0, preview_x = 0, preview_y = 0;
+        for (int y = 80; y < COLOR_H; ++y)
+            for (int x = 48; x < 208; ++x)
+                if (ABS(color_sample(caption, x, y, 0) - color_sample(grade, x, y, 0)) > 24) {
+                    changed++;
+                    preview_x += x;
+                    preview_y += y;
+                }
+        g_assert_cmpuint(changed, >, 30);
+        g_assert_true(er_media_export_as(project, caption_out, ER_EXPORT_H264, &error));
+        g_assert_no_error(error);
+        validate_tags(caption_out, FALSE, FALSE);
+        g_autoptr(ErProject) caption_output = color_project(FALSE);
+        place_color(caption_output, caption_out, 0, 0, er_project_duration(project));
+        g_autoptr(ErMedia) caption_decode = er_media_new(caption_output, &error);
+        g_assert_no_error(error);
+        g_autoptr(GBytes) encoded = color_picture(caption_decode, 69);
+        unsigned encoded_count = 0, encoded_x = 0, encoded_y = 0, total_difference = 0;
+        for (int y = 80; y < COLOR_H; ++y)
+            for (int x = 48; x < 208; ++x) {
+                int value = color_sample(encoded, x, y, 0);
+                total_difference += ABS(value - color_sample(caption, x, y, 0));
+                if (ABS(value - color_sample(grade, x, y, 0)) > 24) {
+                    encoded_count++;
+                    encoded_x += x;
+                    encoded_y += y;
+                }
+            }
+        g_assert_cmpuint(encoded_count, >, 30);
+        double x_difference = fabs((double)encoded_x / encoded_count - (double)preview_x / changed);
+        double y_difference = fabs((double)encoded_y / encoded_count - (double)preview_y / changed);
+        double mean_error = (double)total_difference / ((COLOR_H - 80) * 160);
+        g_print("SDR caption pixels: preview %u, export %u, centroid delta %.2f/%.2f px, region MAE %.2f.\n",
+                changed, encoded_count, x_difference, y_difference, mean_error);
+        g_assert_cmpint(ABS((int)encoded_count - (int)changed), <=, (int)changed / 4);
+        g_assert_cmpfloat(x_difference, <, 3.5);
+        g_assert_cmpfloat(y_difference, <, 2.0);
+        g_assert_cmpfloat(mean_error, <, 4.0);
+        project->hdr = TRUE;
+        g_assert_null(er_media_new(project, &error));
+        g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+        g_clear_error(&error);
+        g_assert_true(er_project_remove_caption_track(project));
+        g_assert_null(er_media_new(project, &error));
+        g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+        g_clear_error(&error);
+    }
+    g_autoptr(ErProject) project = color_project(FALSE);
+    place_color(project, invalid, 0, 0, 1);
+    g_assert_null(er_media_new(project, &error));
+    g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+    g_clear_error(&error);
+    g_assert_true(g_file_set_contents(caption_out, "keep this output", -1, &error));
+    g_assert_false(er_media_export_as(project, caption_out, ER_EXPORT_H264, &error));
+    g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+    g_clear_error(&error);
+    g_autofree char *protected = NULL;
+    g_assert_true(g_file_get_contents(caption_out, &protected, NULL, &error));
+    g_assert_cmpstr(protected, ==, "keep this output");
+    const char *cleanup[] = {sdr, hlg, pq, prores, log, log2, invalid, srt, sdr_out, caption_out, hlg_out, raw};
+    for (unsigned i = 0; i < G_N_ELEMENTS(cleanup); ++i)
+        g_unlink(cleanup[i]);
+}
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef G_OS_WIN32
+    if (argc == 3 && g_str_equal(argv[2], "--timeline")) {
+        g_autoptr(GError) error = NULL;
+        g_autofree char *directory = g_dir_make_tmp("editroom-timeline-color-XXXXXX", &error);
+        g_assert_no_error(error);
+        g_print("Color timeline fixtures: %s\n", directory);
+        verify_color_timeline(argv[1], directory);
+        g_rmdir(directory);
+        return 0;
+    }
+#endif
     g_assert_cmpint(argc, ==, 2);
     g_autoptr(GError) error = NULL;
     g_autofree char *directory = g_dir_make_tmp("editroom-source-frames-XXXXXX", &error);

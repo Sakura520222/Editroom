@@ -557,9 +557,15 @@ if(BUILD_TESTING)
         target_link_libraries(editroom_source_frames_test PRIVATE editroom_core)
         add_test(NAME editroom_source_frames_test COMMAND editroom_source_frames_test "${FFMPEG_PROGRAM}")
         set_tests_properties(editroom_source_frames_test PROPERTIES TIMEOUT 90)
+        if(WIN32)
+            add_test(NAME editroom_timeline_color_test COMMAND editroom_source_frames_test "${FFMPEG_PROGRAM}" --timeline)
+            set_tests_properties(editroom_timeline_color_test PROPERTIES TIMEOUT 150 ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+        endif()
         add_test(NAME editroom_relink_media COMMAND editroom_relink_test --media "${FFMPEG_PROGRAM}")
         set_tests_properties(editroom_relink_media PROPERTIES TIMEOUT 120)
         if(ER_WINDOWS_RELEASE)
+            set_property(TEST editroom_timeline_color_test APPEND PROPERTY ENVIRONMENT
+                "MLT_REPOSITORY=${MLT_PREFIX}/lib/mlt" "MLT_DATA=${MLT_PREFIX}/share/mlt")
             set_property(TEST editroom_smoke editroom_export_formats editroom_fade_test
                 editroom_clip_time_test editroom_scrub_proxy_test editroom_scrub_audio_test editroom_relink_media
                 editroom_audio_waveform_test editroom_audio_duck_test

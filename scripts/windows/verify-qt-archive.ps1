@@ -133,6 +133,9 @@ try {
         }
         Remove-Item Env:EDITROOM_LANGUAGE
     }
+    if (Test-Path -LiteralPath (Join-Path $BuildDirectory 'editroom_source_frames_test.exe')) {
+        $regressions += @{ Runner = 'editroom_source_frames_test'; Arguments = @($ffmpeg, '--timeline') }
+    }
     foreach ($regression in $regressions) {
         $runner = Join-Path $bin ($regression.Runner + '.exe')
         Copy-Item -LiteralPath (Join-Path $BuildDirectory ($regression.Runner + '.exe')) -Destination $runner
