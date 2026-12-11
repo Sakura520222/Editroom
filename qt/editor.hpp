@@ -263,6 +263,8 @@ public:
     Q_INVOKABLE void addGeneratedClip(bool title);
     Q_INVOKABLE void setMcpEnabled(bool enabled);
     Q_INVOKABLE void copyMcpEndpoint();
+    Q_INVOKABLE QVariantList agentConnections() const;
+    Q_INVOKABLE QString configureAgent(const QString &client, bool enabled) const;
     Q_INVOKABLE void setAutosaveEnabled(bool enabled);
     Q_INVOKABLE void clearRecentProjects();
     Q_INVOKABLE QUrl localFileUrl(const QString &path) const;

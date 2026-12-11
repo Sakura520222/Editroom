@@ -2,6 +2,74 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN" sourcelanguage="en_US">
     <context>
+        <name>AgentConnect</name>
+        <message>
+            <location filename="../agent_connect.cpp" line="366"></location>
+            <source>More than one Claude Desktop configuration was found.</source>
+            <translation>找到多个 Claude Desktop 配置文件。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="368"></location>
+            <source>The client configuration is unavailable.</source>
+            <translation>客户端配置不可用。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="370"></location>
+            <source>Enable External Agents on the default MCP port before connecting a client.</source>
+            <translation>连接客户端前，请在默认 MCP 端口启用外部代理。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="373"></location>
+            <source>The Editroom executable is unavailable.</source>
+            <translation>找不到 Editroom 程序。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="378"></location>
+            <source>The client configuration directory could not be created.</source>
+            <translation>无法创建客户端配置目录。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="381"></location>
+            <source>The client configuration is busy or cannot be locked.</source>
+            <translation>客户端配置正在使用或无法锁定。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="384"></location>
+            <source>The client configuration could not be read safely.</source>
+            <translation>无法安全读取客户端配置。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="387"></location>
+            <source>This client has a conflicting Editroom entry or configuration format.</source>
+            <translation>客户端存在冲突的 Editroom 条目或配置格式。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="389"></location>
+            <source>The client configuration is invalid or unreadable.</source>
+            <translation>客户端配置无效或无法读取。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="394"></location>
+            <source>The client configuration cannot be changed without altering other settings.</source>
+            <translation>修改客户端配置会影响其他设置，操作已停止。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="398"></location>
+            <source>The client configuration could not be written.</source>
+            <translation>无法写入客户端配置。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="400"></location>
+            <source>The client configuration changed. Refresh and try again.</source>
+            <translation>客户端配置已变化，请刷新后重试。</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="402"></location>
+            <source>The client configuration could not be replaced.</source>
+            <translation>无法替换客户端配置。</translation>
+        </message>
+    </context>
+    <context>
         <name>CaptionsDialog</name>
         <message>
             <location filename="../qml/CaptionsDialog.qml" line="20"></location>
@@ -1281,6 +1349,51 @@
             <location filename="../audio_scrub.cpp" line="230"></location>
             <source>Could not open audio scrubbing: %1</source>
             <translation>无法开启音频擦听：%1</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1530"></location>
+            <source>Client configuration not found</source>
+            <translation>未找到客户端配置</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1531"></location>
+            <source>Ready to configure</source>
+            <translation>可配置</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1531"></location>
+            <source>Default MCP port unavailable</source>
+            <translation>默认 MCP 端口不可用</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1532"></location>
+            <source>Configured</source>
+            <translation>已配置</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1532"></location>
+            <source>Configured, MCP port unavailable</source>
+            <translation>已配置，MCP 端口不可用</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1533"></location>
+            <source>Editroom path changed</source>
+            <translation>Editroom 路径已变更</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1534"></location>
+            <source>Configuration conflict</source>
+            <translation>配置冲突</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1535"></location>
+            <source>Configuration unreadable</source>
+            <translation>无法读取配置</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1560"></location>
+            <source>Unknown agent client.</source>
+            <translation>未知的代理客户端。</translation>
         </message>
     </context>
     <context>
@@ -3376,6 +3489,36 @@
             <location filename="../qml/SettingsDialog.qml" line="30"></location>
             <source>Language changes take effect after restarting Editroom.</source>
             <translation>语言更改将在重启 Editroom 后生效。</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="29"></location>
+            <source>Restart the client or open a new session to load the change.</source>
+            <translation>请重启客户端或打开新会话以加载变更。</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="65"></location>
+            <source>External agent connections</source>
+            <translation>外部代理连接</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="66"></location>
+            <source>Refresh clients</source>
+            <translation>刷新客户端</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="82"></location>
+            <source>Update path</source>
+            <translation>更新路径</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="82"></location>
+            <source>Connect</source>
+            <translation>连接</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="87"></location>
+            <source>Disconnect</source>
+            <translation>断开</translation>
         </message>
     </context>
     <context>

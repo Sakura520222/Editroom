@@ -111,6 +111,7 @@ if ($Frontend -eq 'qt') {
     Invoke-Verified (Join-Path $bin 'editroom_qt_media_analysis_test.exe') @('.\ffmpeg.exe', $portrait) 'Bundled media analysis failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_mcp_analysis_test.exe') ($arguments + @($portrait)) 'Bundled Qt MCP read-only media analysis failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_scene_search_test.exe') @('.\ffmpeg.exe', $portrait) 'Bundled Qt scene indexing and search failed'
+    Invoke-Verified (Join-Path $bin 'editroom_qt_agent_connect_test.exe') @('.\editroom_qt.exe') 'Bundled Qt agent connections or relocated stdio bridge failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_scrubbing_test.exe') @('.\ffmpeg.exe') 'The bundled Qt cache or scrub presentation failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_media_edit_test.exe') @('.\ffmpeg.exe') 'The bundled Qt media editing or relinking failed'
     Invoke-Verified (Join-Path $bin 'editroom_qt_source_preview_test.exe') @('.\ffmpeg.exe') 'The bundled source preview or timeline handoff failed'

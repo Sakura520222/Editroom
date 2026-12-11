@@ -162,7 +162,8 @@ if [[ $frontend == qt ]]; then
                    editroom_qt_mcp_export_test editroom_qt_mcp_images_test editroom_qt_mcp_timeline_test
                    editroom_qt_mcp_project_test editroom_qt_mcp_edits_test
                    editroom_qt_mcp_effects_test editroom_qt_media_analysis_test
-                   editroom_qt_mcp_analysis_test editroom_qt_mcp_auto_edit_test editroom_qt_scene_search_test)
+                   editroom_qt_mcp_analysis_test editroom_qt_mcp_auto_edit_test editroom_qt_scene_search_test
+                   editroom_qt_agent_connect_test)
     mkdir -p "$stage/fixtures"
     cp "$repo/tests/fixtures/analysis/"{nasa-astronaut.jpg,README.md} "$stage/fixtures/"
 else
@@ -264,6 +265,7 @@ if [[ $frontend == qt ]]; then
     cp "$repo/Vendor/yolox/LICENSE" "$bundle/licenses/YOLOX-Apache-2.0.txt"
     cp "$repo/Vendor/yolox/README.editroom.md" "$bundle/licenses/YOLOX-SOURCE.md"
     cp "$repo/Vendor/yolox/CPPWinRT-MIT.txt" "$bundle/licenses/CPPWinRT-MIT.txt"
+    cp "$repo/Vendor/tomlplusplus/LICENSE" "$bundle/licenses/tomlplusplus-MIT.txt"
     mkdir -p "$sources/Vendor"
     cp -R "$repo/Vendor/libfacedetection" "$sources/Vendor/"
     cp "$repo/scripts/windows/portable-qt-readme.txt" "$bundle/README.txt"

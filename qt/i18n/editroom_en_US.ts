@@ -2,6 +2,74 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US" sourcelanguage="en_US">
     <context>
+        <name>AgentConnect</name>
+        <message>
+            <location filename="../agent_connect.cpp" line="366"></location>
+            <source>More than one Claude Desktop configuration was found.</source>
+            <translation>More than one Claude Desktop configuration was found.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="368"></location>
+            <source>The client configuration is unavailable.</source>
+            <translation>The client configuration is unavailable.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="370"></location>
+            <source>Enable External Agents on the default MCP port before connecting a client.</source>
+            <translation>Enable External Agents on the default MCP port before connecting a client.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="373"></location>
+            <source>The Editroom executable is unavailable.</source>
+            <translation>The Editroom executable is unavailable.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="378"></location>
+            <source>The client configuration directory could not be created.</source>
+            <translation>The client configuration directory could not be created.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="381"></location>
+            <source>The client configuration is busy or cannot be locked.</source>
+            <translation>The client configuration is busy or cannot be locked.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="384"></location>
+            <source>The client configuration could not be read safely.</source>
+            <translation>The client configuration could not be read safely.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="387"></location>
+            <source>This client has a conflicting Editroom entry or configuration format.</source>
+            <translation>This client has a conflicting Editroom entry or configuration format.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="389"></location>
+            <source>The client configuration is invalid or unreadable.</source>
+            <translation>The client configuration is invalid or unreadable.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="394"></location>
+            <source>The client configuration cannot be changed without altering other settings.</source>
+            <translation>The client configuration cannot be changed without altering other settings.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="398"></location>
+            <source>The client configuration could not be written.</source>
+            <translation>The client configuration could not be written.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="400"></location>
+            <source>The client configuration changed. Refresh and try again.</source>
+            <translation>The client configuration changed. Refresh and try again.</translation>
+        </message>
+        <message>
+            <location filename="../agent_connect.cpp" line="402"></location>
+            <source>The client configuration could not be replaced.</source>
+            <translation>The client configuration could not be replaced.</translation>
+        </message>
+    </context>
+    <context>
         <name>CaptionsDialog</name>
         <message>
             <location filename="../qml/CaptionsDialog.qml" line="20"></location>
@@ -1282,6 +1350,51 @@
             <location filename="../audio_scrub.cpp" line="230"></location>
             <source>Could not open audio scrubbing: %1</source>
             <translation>Could not open audio scrubbing: %1</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1530"></location>
+            <source>Client configuration not found</source>
+            <translation>Client configuration not found</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1531"></location>
+            <source>Ready to configure</source>
+            <translation>Ready to configure</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1531"></location>
+            <source>Default MCP port unavailable</source>
+            <translation>Default MCP port unavailable</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1532"></location>
+            <source>Configured</source>
+            <translation>Configured</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1532"></location>
+            <source>Configured, MCP port unavailable</source>
+            <translation>Configured, MCP port unavailable</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1533"></location>
+            <source>Editroom path changed</source>
+            <translation>Editroom path changed</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1534"></location>
+            <source>Configuration conflict</source>
+            <translation>Configuration conflict</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1535"></location>
+            <source>Configuration unreadable</source>
+            <translation>Configuration unreadable</translation>
+        </message>
+        <message>
+            <location filename="../editor.cpp" line="1560"></location>
+            <source>Unknown agent client.</source>
+            <translation>Unknown agent client.</translation>
         </message>
     </context>
     <context>
@@ -3378,6 +3491,36 @@
             <location filename="../qml/SettingsDialog.qml" line="30"></location>
             <source>Language changes take effect after restarting Editroom.</source>
             <translation>Language changes take effect after restarting Editroom.</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="29"></location>
+            <source>Restart the client or open a new session to load the change.</source>
+            <translation>Restart the client or open a new session to load the change.</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="65"></location>
+            <source>External agent connections</source>
+            <translation>External agent connections</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="66"></location>
+            <source>Refresh clients</source>
+            <translation>Refresh clients</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="82"></location>
+            <source>Update path</source>
+            <translation>Update path</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="82"></location>
+            <source>Connect</source>
+            <translation>Connect</translation>
+        </message>
+        <message>
+            <location filename="../qml/SettingsDialog.qml" line="87"></location>
+            <source>Disconnect</source>
+            <translation>Disconnect</translation>
         </message>
     </context>
     <context>

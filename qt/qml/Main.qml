@@ -782,6 +782,7 @@ ApplicationWindow {
         sourceComponent: SettingsDialog {
             parent: Overlay.overlay
             languageSettings: typeof uiLanguage !== "undefined" ? uiLanguage : null
+            backend: window.backend
         }
     }
 

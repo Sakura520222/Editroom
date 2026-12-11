@@ -1,4 +1,7 @@
 #include "editor.hpp"
+#ifdef Q_OS_WIN
+#include "agent_connect.hpp"
+#endif
 #include "scene_library.hpp"
 #include "audio_analysis.hpp"
 #include "audio_scrub.hpp"
@@ -1511,4 +1514,48 @@ void EditorController::copyMcpEndpoint()
         return;
     QGuiApplication::clipboard()->setText(endpoint.toString());
     setStatus(tr("Copied MCP endpoint"));
+}
+
+QVariantList EditorController::agentConnections() const
+{
+    QVariantList rows;
+#ifdef Q_OS_WIN
+    using AgentConnect::State;
+    const auto program = QCoreApplication::applicationFilePath();
+    const bool standardPort = m_mcp->port() == ER_MCP_PORT;
+    for (const auto &client : AgentConnect::discover()) {
+        const auto state = AgentConnect::status(client, program);
+        QString label;
+        switch (state) {
+        case State::Unavailable: label = tr("Client configuration not found"); break;
+        case State::Ready: label = standardPort ? tr("Ready to configure") : tr("Default MCP port unavailable"); break;
+        case State::Configured: label = standardPort ? tr("Configured") : tr("Configured, MCP port unavailable"); break;
+        case State::Repair: label = tr("Editroom path changed"); break;
+        case State::Conflict: label = tr("Configuration conflict"); break;
+        case State::Invalid: label = tr("Configuration unreadable"); break;
+        }
+        rows.append(QVariantMap{{QStringLiteral("name"), AgentConnect::name(client.kind)},
+            {QStringLiteral("status"), label}, {QStringLiteral("repair"), state == State::Repair},
+            {QStringLiteral("canConnect"), standardPort && (state == State::Ready || state == State::Repair)},
+            {QStringLiteral("canDisconnect"), state == State::Configured || state == State::Repair}});
+    }
+#endif
+    return rows;
+}
+
+QString EditorController::configureAgent(const QString &name, bool enabled) const
+{
+#ifdef Q_OS_WIN
+    for (const auto &client : AgentConnect::discover()) {
+        if (AgentConnect::name(client.kind) == name) {
+            QString error;
+            AgentConnect::change(client, QCoreApplication::applicationFilePath(), m_mcp->port(), enabled, error);
+            return error;
+        }
+    }
+#else
+    Q_UNUSED(name);
+    Q_UNUSED(enabled);
+#endif
+    return tr("Unknown agent client.");
 }
