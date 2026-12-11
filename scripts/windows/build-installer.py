@@ -33,19 +33,30 @@ def main():
         parser.error(f'installer already exists: {setup}')
     work.mkdir(parents=True)
     with ZipFile(portable) as archive:
-        entries = [PurePosixPath(entry.filename) for entry in archive.infolist() if not entry.is_dir()]
-        if not entries or any(p.parts[0] != 'Editroom' or '..' in p.parts or '\\' in str(p) for p in entries):
+        entries = [(PurePosixPath(entry.filename), entry.is_dir()) for entry in archive.infolist()]
+        if not entries or any(not p.parts or p.parts[0] != 'Editroom' or '..' in p.parts or '\\' in str(p)
+                              for p, _ in entries):
             raise ValueError('Unexpected path in portable payload')
-        if len(entries) != len({str(p).casefold() for p in entries}):
+        if len(entries) != len({str(p).casefold() for p, _ in entries}):
             raise ValueError('Duplicate path in portable payload')
+        files = [p.relative_to('Editroom') for p, directory in entries if not directory]
+        folders = {p.relative_to('Editroom') for p, directory in entries
+                   if directory and p != PurePosixPath('Editroom')}
         archive.extractall(work / 'payload')
-    files = sorted([p.relative_to('Editroom') for p in entries] + [PurePosixPath('licenses/NSIS-COPYING.txt')])
+    files = sorted([*files, PurePosixPath('licenses/NSIS-COPYING.txt')])
     if PurePosixPath('bin/editroom_qt.exe') not in files or PurePosixPath('Editroom.ico') not in files:
         raise ValueError('Portable payload lacks the Qt executable or branded icon')
-    folders = {p for f in files for p in f.parents if p != PurePosixPath('.')}
+    folders.update(p for f in files for p in f.parents if p != PurePosixPath('.'))
     remove = [f'Delete "$INSTDIR\\{nsis_path(path)}"' for path in files]
     remove += [f'RMDir "$INSTDIR\\{nsis_path(path)}"' for path in sorted(folders, key=lambda p: (-len(p.parts), str(p)))]
     (work / 'remove-payload.nsh').write_text('\n'.join(remove) + '\n', encoding='utf-8-sig')
+    targets = "\n".join(
+        f'StrCpy $BlockedPath "$INSTDIR\\{nsis_path(path)}"\n'
+        f'Push {attributes}\nCall CheckTarget\nStrCmp $BlockedPath "" +2\nReturn'
+        for paths, attributes in ((sorted(folders), 16), ([*files, PurePosixPath('Uninstall.exe')], 0))
+        for path in paths
+    )
+    (work / 'check-payload.nsh').write_text(targets + '\n', encoding='utf-8-sig')
     shutil.copyfile(Path(__file__).with_name('Editroom.nsi'), work / 'Editroom.nsi')
     shutil.copyfile(args.nsis_license, work / 'NSIS-COPYING.txt')
     env = os.environ.copy()
@@ -56,7 +67,8 @@ def main():
     subprocess.run([str(args.makensis.resolve()), f'/DVERSION={version}', f'/DSETUP_OUTPUT={setup}',
                     '/V3', 'Editroom.nsi'], cwd=work, env=env, check=True)
     part = 'Media-sources/Installer/'
-    additions = {name: (work / name).read_bytes() for name in ('Editroom.nsi', 'remove-payload.nsh', 'NSIS-COPYING.txt')}
+    additions = {name: (work / name).read_bytes() for name in
+                 ('Editroom.nsi', 'check-payload.nsh', 'remove-payload.nsh', 'NSIS-COPYING.txt')}
     additions[args.nsis_source.name] = args.nsis_source.read_bytes()
     with ZipFile(sources) as archive:
         if any(name.startswith(part) for name in archive.namelist()):

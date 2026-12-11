@@ -8,6 +8,7 @@ SetCompressor zlib
 !include "x64.nsh"
 !include "LogicLib.nsh"
 !include "TextFunc.nsh"
+!include "FileFunc.nsh"
 !include "Sections.nsh"
 !define UNINSTALL_ROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 !define PRIMARY_ID "Editroom-${VERSION}-x64"
@@ -32,6 +33,8 @@ Var ShortcutName
 Var LinkPath
 Var LinkTarget
 Var Owned
+Var RegisteredLocation
+Var BlockedPath
 
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE ValidateDirectory
@@ -53,30 +56,59 @@ LangString DesktopSection ${LANG_ENGLISH} "Create a desktop shortcut"
 LangString DesktopSection ${LANG_SIMPCHINESE} "创建桌面快捷方式"
 LangString FailedInstall ${LANG_ENGLISH} "Editroom could not finish installing. Close Editroom, then run Setup again."
 LangString FailedInstall ${LANG_SIMPCHINESE} "Editroom 未能完成安装。请关闭 Editroom 后重新运行安装程序。"
+LangString TargetUnavailable ${LANG_ENGLISH} "Setup cannot write to:$\r$\n$BlockedPath$\r$\nClose Editroom and any program using this path, then retry."
+LangString TargetUnavailable ${LANG_SIMPCHINESE} "安装程序无法写入：$\r$\n$BlockedPath$\r$\n请关闭 Editroom 和占用该路径的程序后重试。"
 
 ; A non-default custom path gets its own per-user registration and shortcuts.
 ; Keep compatibility with the registration used by the original 1.0.0 setup.
 !macro IdentityFunction prefix
-Function ${prefix}NormalizeDirectory
-    System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR", i ${NSIS_MAX_STRLEN}, w .r1, p 0)i.r0'
-    StrCmp $0 0 done
-    StrCpy $INSTDIR $1
-    StrLen $0 $INSTDIR
-    IntCmp $0 3 done done
-    StrCpy $0 $INSTDIR 1 -1
-    StrCmp $0 "\" 0 done
-    StrCpy $INSTDIR $INSTDIR -1
+Function ${prefix}NormalizePath
+    Exch $0
+    Push $1
+    Push $2
+    StrCpy $1 $0 2
+    StrCmp $1 "\\" full_path
+    StrCpy $1 $0 2 1
+    StrCmp $1 ":\" full_path
+    StrCmp $1 ":/" 0 invalid
+  full_path:
+    System::Call 'kernel32::GetFullPathNameW(w r0, i ${NSIS_MAX_STRLEN}, w .r1, p 0)i.r2'
+    StrCmp $2 0 invalid
+    IntCmp $2 ${NSIS_MAX_STRLEN} invalid 0 invalid
+    StrCpy $0 $1
+    ; Resolve existing 8.3 aliases as well as normalizing separators.
+    System::Call 'kernel32::GetLongPathNameW(w r0, w .r1, i ${NSIS_MAX_STRLEN})i.r2'
+    StrCmp $2 0 trim
+    IntCmp $2 ${NSIS_MAX_STRLEN} trim 0 trim
+    StrCpy $0 $1
+  trim:
+    StrLen $2 $0
+    IntCmp $2 3 done done
+    StrCpy $1 $0 1 -1
+    StrCmp $1 "\" 0 done
+    StrCpy $0 $0 -1
+    Goto trim
+  invalid:
+    StrCpy $0 ""
   done:
+    Pop $2
+    Pop $1
+    Exch $0
+FunctionEnd
+
+Function ${prefix}ReadRegisteredLocation
+    ReadRegStr $RegisteredLocation HKCU "$InstallKey" "InstallLocation"
+    Push $RegisteredLocation
+    Call ${prefix}NormalizePath
+    Pop $RegisteredLocation
 FunctionEnd
 
 Function ${prefix}SetIdentity
     StrCpy $InstallKey "${UNINSTALL_ROOT}\${PRIMARY_ID}"
     StrCpy $ShortcutName "${PRODUCT}"
-    ReadRegStr $0 HKCU "$InstallKey" "InstallLocation"
-    StrCmp $0 "$INSTDIR" done
-    StrCmp $0 "" 0 side_by_side
-    StrCmp "$INSTDIR" "${DEFAULT_DIR}" done
-  side_by_side:
+    Call ${prefix}ReadRegisteredLocation
+    StrCmp $RegisteredLocation "$INSTDIR" done
+    ReadRegStr $4 HKCU "$InstallKey" "InstallLocation"
     ; Upper-case and lower-case paths use the same identity. Check the full
     ; InstallLocation before reusing a resulting key (including hash clashes).
     System::Alloc 16
@@ -94,6 +126,15 @@ Function ${prefix}SetIdentity
     IntFmt $1 "%08X" $1
     StrCpy $InstallKey "${UNINSTALL_ROOT}\${PRIMARY_ID}-$1"
     StrCpy $ShortcutName "${PRODUCT} [$1]"
+    Call ${prefix}ReadRegisteredLocation
+    StrCmp $RegisteredLocation "$INSTDIR" done
+    StrCmp $4 "" 0 done
+    Push "${DEFAULT_DIR}"
+    Call ${prefix}NormalizePath
+    Pop $0
+    StrCmp "$INSTDIR" $0 0 done
+    StrCpy $InstallKey "${UNINSTALL_ROOT}\${PRIMARY_ID}"
+    StrCpy $ShortcutName "${PRODUCT}"
   done:
 FunctionEnd
 !macroend
@@ -147,41 +188,132 @@ FunctionEnd
 
 Function DirectoryAllowed
     StrCpy $Owned 0
-    Call NormalizeDirectory
-    StrLen $0 $INSTDIR
-    IntCmp $0 3 done done
+    Push $INSTDIR
+    Call NormalizePath
+    Pop $0
+    StrCmp $0 "" done
+    System::Call 'shlwapi::PathIsRootW(w r0)i.r1'
+    StrCmp $1 0 0 done
+    StrCpy $INSTDIR $0
+    ; Do not follow a directory junction into a different installation.
+    Call CheckParentDirectories
+    StrCmp $BlockedPath "" 0 done
+    System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR")i.r0 ?e'
+    Pop $1
+    StrCmp $0 -1 missing
     Call SetIdentity
     ReadRegStr $0 HKCU "$InstallKey" "InstallLocation"
     StrCmp $0 "" scan
-    StrCmp $0 "$INSTDIR" 0 done
-    ; Accept the original installer registration or the same version rebuilt.
+    Call ReadRegisteredLocation
+    StrCmp $RegisteredLocation "$INSTDIR" 0 done
+    ReadRegStr $0 HKCU "$InstallKey" "DisplayVersion"
+    StrCmp $0 "${VERSION}" 0 done
     IfFileExists "$INSTDIR\bin\editroom_qt.exe" 0 scan
     IfFileExists "$INSTDIR\BUILD-REVISION.txt" allowed scan
+  missing:
+    StrCmp $1 2 check_registration
+    StrCmp $1 3 0 done
+  check_registration:
+    Call SetIdentity
+    ReadRegStr $0 HKCU "$InstallKey" "InstallLocation"
+    StrCmp $0 "" allowed
+    Call ReadRegisteredLocation
+    StrCmp $RegisteredLocation "$INSTDIR" allowed done
   scan:
-    IfFileExists "$INSTDIR\*" 0 allowed
-    ClearErrors
-    FindFirst $0 $1 "$INSTDIR\*"
-    IfErrors allowed
-  next_entry:
-    StrCmp $1 "" end_scan
-    StrCmp $1 "." next
-    StrCmp $1 ".." next
-    FindClose $0
+    Push "$INSTDIR"
+    Call DirectoryTreeIsEmpty
     Goto done
-  next:
-    FindNext $0 $1
-    IfErrors end_scan next_entry
-  end_scan:
-    FindClose $0
   allowed:
     StrCpy $Owned 1
   done:
 FunctionEnd
 
+; Uninstalling an older setup can leave empty QML folders. A directory tree
+; without files can be reused, but reparse points and inaccessible trees fail.
+Function DirectoryTreeIsEmpty
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    StrCpy $Owned 0
+    ClearErrors
+    FindFirst $1 $2 "$0\*"
+    IfErrors done
+  next_entry:
+    StrCmp $2 "" empty
+    StrCmp $2 "." next
+    StrCmp $2 ".." next
+    System::Call 'kernel32::GetFileAttributesW(w "$0\$2")i.r3'
+    IntOp $3 $3 & 0x410
+    StrCmp $3 16 0 close
+    Push "$0\$2"
+    Call DirectoryTreeIsEmpty
+    StrCmp $Owned 1 0 close
+  next:
+    ClearErrors
+    FindNext $1 $2
+    IfErrors empty next_entry
+  empty:
+    StrCpy $Owned 1
+    Goto finish
+  close:
+    StrCpy $Owned 0
+  finish:
+    FindClose $1
+  done:
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
+FunctionEnd
+
+; OPEN_EXISTING with write access detects running binaries or files held open
+; without changing them. Check every payload target before any is written.
+Function CheckTarget
+    Pop $0
+    System::Call 'kernel32::GetFileAttributesW(w "$BlockedPath")i.r1 ?e'
+    Pop $2
+    StrCmp $1 -1 missing
+    IntOp $1 $1 & 0x410
+    StrCmp $1 $0 0 done
+    StrCmp $0 16 allowed
+    System::Call 'kernel32::CreateFileW(w "$BlockedPath", i 0x40000000, i 7, p 0, i 3, i 0, p 0)p.r1'
+    StrCmp $1 -1 done
+    System::Call 'kernel32::CloseHandle(p r1)'
+    Goto allowed
+  missing:
+    StrCmp $2 2 allowed
+    StrCmp $2 3 allowed done
+  allowed:
+    StrCpy $BlockedPath ""
+  done:
+FunctionEnd
+
+Function CheckParentDirectories
+    StrCpy $4 "$INSTDIR"
+  parent:
+    StrCpy $BlockedPath $4
+    Push 16
+    Call CheckTarget
+    StrCmp $BlockedPath "" 0 done
+    ${GetParent} "$4" $4
+    StrCmp $4 "" done parent
+  done:
+FunctionEnd
+
+Function CheckInstallTargets
+    !include "check-payload.nsh"
+FunctionEnd
+
 Function ValidateDirectory
     Call DirectoryAllowed
-    StrCmp $Owned 1 done
+    StrCmp $Owned 1 targets
     MessageBox MB_OK|MB_ICONSTOP "$(OtherDirectory)" /SD IDOK
+    Abort
+  targets:
+    Call CheckInstallTargets
+    StrCmp $BlockedPath "" done
+    MessageBox MB_OK|MB_ICONSTOP "$(TargetUnavailable)" /SD IDOK
     Abort
   done:
 FunctionEnd
@@ -207,8 +339,14 @@ FunctionEnd
 Section "$(CoreSection)" Application
     SectionIn RO
     Call DirectoryAllowed
-    StrCmp $Owned 1 copy
+    StrCmp $Owned 1 targets
     MessageBox MB_OK|MB_ICONSTOP "$(OtherDirectory)" /SD IDOK
+    SetErrorLevel 1
+    Quit
+  targets:
+    Call CheckInstallTargets
+    StrCmp $BlockedPath "" copy
+    MessageBox MB_OK|MB_ICONSTOP "$(TargetUnavailable)" /SD IDOK
     SetErrorLevel 1
     Quit
   copy:
@@ -285,10 +423,14 @@ SectionEnd
 Function un.onInit
     SetShellVarContext current
     SetRegView 64
-    Call un.NormalizeDirectory
+    Push $INSTDIR
+    Call un.NormalizePath
+    Pop $INSTDIR
+    StrCmp $INSTDIR "" 0 +2
+    Abort
     Call un.SetIdentity
-    ReadRegStr $0 HKCU "$InstallKey" "InstallLocation"
-    StrCmp $0 "$INSTDIR" +2
+    Call un.ReadRegisteredLocation
+    StrCmp $RegisteredLocation "$INSTDIR" +2
     Abort
 FunctionEnd
 
