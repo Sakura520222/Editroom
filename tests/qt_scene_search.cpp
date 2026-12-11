@@ -90,6 +90,21 @@ bool verify(const QString &ffmpeg, const QString &portrait, const QTemporaryDir 
                               .value(u"found"_s).toArray();
     CHECK(combined.size() == 1 && combined[0].toObject().value(u"asset_id"_s) == ids[2]);
     CHECK(combined[0].toObject().value(u"said"_s).toArray().size() == 1);
+    const auto listing = client.call(u"list_media"_s);
+    CHECK(!toolError(listing) && !result(listing).contains(u"structuredContent"_s));
+    const auto libraryText = result(listing).value(u"content"_s).toArray().first().toObject().value(u"text"_s).toString();
+    const auto library = QJsonDocument::fromJson(libraryText.toUtf8()).array();
+    CHECK(library.size() == 3);
+    QHash<QString, QJsonObject> byId;
+    for (const auto &value : library) {
+        const auto item = value.toObject();
+        byId.insert(item.value(u"id"_s).toString(), item);
+    }
+    const QJsonArray person{u"person"_s};
+    CHECK(byId.value(ids[0]).value(u"shows"_s).toArray() == person && !byId.value(ids[0]).contains(u"speech"_s));
+    CHECK(!byId.value(ids[1]).contains(u"shows"_s));
+    CHECK(byId.value(ids[2]).value(u"shows"_s).toArray() == person && byId.value(ids[2]).value(u"speech"_s) == true);
+    CHECK(byId.value(ids[2]).value(u"says"_s) == u"red apple"_s);
     CHECK(content(client.call(u"get_project"_s)) == original && !editor->dirty() && !editor->canUndo());
 
     // A second controller reads a persistent index for the same unchanged files.

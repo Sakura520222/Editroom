@@ -11,6 +11,7 @@
 struct SceneTag {
     QString name;
     QList<double> times;
+    double confidence = 0;
 };
 
 struct SceneEntry {

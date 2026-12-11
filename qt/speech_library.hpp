@@ -5,6 +5,7 @@
 #include "transcription.hpp"
 #include "scene_library.hpp"
 
+#include <functional>
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
@@ -39,6 +40,7 @@ public:
     QtTranscriptCache cache() const;
     std::shared_ptr<Reply> transcript(SpeechAsset asset, bool includeWords);
     std::shared_ptr<Reply> search(QList<SpeechAsset> assets, const QString &shows, const QString &said);
+    std::shared_ptr<Reply> describe(QList<SpeechAsset> assets, QJsonArray library);
 
 private:
     struct Request {
@@ -54,6 +56,7 @@ private:
     void startNext();
     void deliver(const Transcript *transcript, const QString &error, bool unsupportedLanguage = false);
     void recognized(const QString &path);
+    std::shared_ptr<Reply> lookup(std::function<QJsonObject()> task);
 
     QtTranscriptCache cache_;
     QtTranscription worker_;

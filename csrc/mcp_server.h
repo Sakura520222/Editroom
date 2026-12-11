@@ -158,6 +158,8 @@ typedef struct {
     gpointer (*auto_edit_start)(gpointer user, const ErMcpState *state, GError **error);
     ErMcpImportPoll auto_edit_poll;
     GDestroyNotify auto_edit_free;
+    /* Optional enrichment of a library array with cached visual and speech data. Arrays are borrowed at start. */
+    gpointer (*library_start)(gpointer user, const ErMcpState *state, JsonNode *library, GError **error);
 } ErMcpActions;
 
 /* Returns a new object containing the asset's MCP representation. */

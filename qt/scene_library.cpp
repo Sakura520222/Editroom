@@ -18,7 +18,7 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-constexpr auto cacheVersion = 1;
+constexpr auto cacheVersion = 2;
 constexpr auto maxRecordSize = 64 * 1024;
 constexpr auto maxCacheEntries = 512;
 constexpr auto suffix = ".scenes.json";
@@ -92,10 +92,13 @@ std::optional<QList<SceneTag>> readCache(const QString &path, const QByteArray &
         const auto tag = value.toObject();
         const QString name = tag.value(u"tag"_s).toString();
         const auto times = tag.value(u"times"_s).toArray();
+        const double confidence = tag.value(u"confidence"_s).toDouble(-1);
         if (name.isEmpty() || name.size() > 32 || names.contains(name) || times.isEmpty() || times.size() > 20)
             return std::nullopt;
+        if (!std::isfinite(confidence) || confidence < 0 || confidence > 1)
+            return std::nullopt;
         names.insert(name);
-        SceneTag entry{name, {}};
+        SceneTag entry{name, {}, confidence};
         for (const auto &time : times) {
             const double seconds = time.toDouble(-1);
             if (!std::isfinite(seconds) || seconds < 0 || seconds > duration + 0.001 ||
@@ -119,7 +122,7 @@ void writeCache(const QDir &directory, const QString &name, const SceneEntry &en
         QJsonArray times;
         for (const double time : tag.times)
             times.append(time);
-        tags.append(QJsonObject{{u"tag"_s, tag.name}, {u"times"_s, times}});
+        tags.append(QJsonObject{{u"tag"_s, tag.name}, {u"times"_s, times}, {u"confidence"_s, tag.confidence}});
     }
     const QByteArray bytes = QJsonDocument(QJsonObject{{u"version"_s, cacheVersion},
         {u"key"_s, QString::fromLatin1(entry.key)}, {u"tags"_s, tags}}).toJson(QJsonDocument::Compact);

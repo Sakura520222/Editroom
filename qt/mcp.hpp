@@ -47,6 +47,7 @@ private:
                                     gboolean words, GError **error);
     static gpointer searchMedia(gpointer self, const ErMcpState *state, const char *shows,
                                  const char *said, GError **error);
+    static gpointer libraryStart(gpointer self, const ErMcpState *state, JsonNode *library, GError **error);
     static gboolean transcriptPoll(gpointer job, JsonNode **result, GError **error);
     static void transcriptFree(gpointer job);
     static gpointer importStart(gpointer self, const ErMcpState *state, const char *const *paths, GError **error);

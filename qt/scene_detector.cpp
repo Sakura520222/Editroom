@@ -107,7 +107,9 @@ public:
             const float score = row[4] * *best;
             if (!std::isfinite(score) || score < threshold)
                 continue;
-            auto &hits = tags[best - (row + 5)].times;
+            auto &tag = tags[best - (row + 5)];
+            tag.confidence = std::max(tag.confidence, double(std::min(score, 1.0f)));
+            auto &hits = tag.times;
             if (hits.isEmpty() || time > hits.back())
                 hits.append(time);
         }
@@ -190,7 +192,7 @@ std::optional<QList<SceneTag>> detectScenes(const AnalysisSource &source, const 
         for (size_t i = 0; i < labels.size(); ++i) {
             auto &tag = byLabel[i];
             if (!tag.times.isEmpty())
-                result.append({QString::fromLatin1(labels[i]), std::move(tag.times)});
+                result.append({QString::fromLatin1(labels[i]), std::move(tag.times), tag.confidence});
         }
         return result;
     } catch (const winrt::hresult_error &) {

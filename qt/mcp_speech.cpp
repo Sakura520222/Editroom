@@ -4,6 +4,10 @@
 
 #include <QJsonDocument>
 
+extern "C" {
+#include "mcp_tools.h"
+}
+
 namespace {
 
 using SpeechReply = std::shared_ptr<SpeechLibrary::Reply>;
@@ -15,11 +19,26 @@ SpeechAsset describe(const ErAsset &asset)
             asset.kind != ER_MEDIA_AUDIO, {}};
 }
 
+QList<SpeechAsset> describeLibrary(const ErProject &project, const EditorController &editor, bool withScenes)
+{
+    QList<SpeechAsset> assets;
+    assets.reserve(project.assets->len);
+    for (guint i = 0; i < project.assets->len; ++i) {
+        auto asset = describe(*static_cast<const ErAsset *>(project.assets->pdata[i]));
+        if (withScenes && asset.hasVisual) {
+            if (const auto *scene = editor.sceneEntry(asset.path))
+                asset.scene = *scene;
+        }
+        assets.append(std::move(asset));
+    }
+    return assets;
+}
+
 gpointer wrap(SpeechReply reply, GError **error)
 {
     if (reply)
         return new SpeechReply(std::move(reply));
-    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY, "Too many speech requests are running.");
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY, "Too many media index requests are running.");
     return nullptr;
 }
 
@@ -44,18 +63,26 @@ gpointer QtMcp::searchMedia(gpointer self, const ErMcpState *state, const char *
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "The source project is unavailable.");
         return nullptr;
     }
-    QList<SpeechAsset> assets;
-    assets.reserve(state->project->assets->len);
     const QString visualQuery = QString::fromUtf8(shows);
-    for (guint i = 0; i < state->project->assets->len; ++i) {
-        auto asset = describe(*static_cast<const ErAsset *>(state->project->assets->pdata[i]));
-        if (asset.hasVisual && !visualQuery.isEmpty()) {
-            if (const auto *scene = mcp.m_editor->sceneEntry(asset.path))
-                asset.scene = *scene;
-        }
-        assets.append(std::move(asset));
-    }
+    auto assets = describeLibrary(*state->project, *mcp.m_editor, !visualQuery.isEmpty());
     return wrap(mcp.m_speech->search(std::move(assets), visualQuery, QString::fromUtf8(said)), error);
+}
+
+gpointer QtMcp::libraryStart(gpointer self, const ErMcpState *state, JsonNode *library, GError **error)
+{
+    auto &mcp = *static_cast<QtMcp *>(self);
+    if (!state || !state->project || state->editor != mcp.m_editor) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "The source project is unavailable.");
+        return nullptr;
+    }
+    gsize length = 0;
+    const std::unique_ptr<char, decltype(&g_free)> encoded(er_mcp_json(library, &length), g_free);
+    const auto json = QJsonDocument::fromJson(QByteArray::fromRawData(encoded.get(), qsizetype(length)));
+    if (!json.isArray() || json.array().size() != state->project->assets->len) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "The project library could not be read.");
+        return nullptr;
+    }
+    return wrap(mcp.m_speech->describe(describeLibrary(*state->project, *mcp.m_editor, true), json.array()), error);
 }
 
 gboolean QtMcp::transcriptPoll(gpointer job, JsonNode **result, GError **error)

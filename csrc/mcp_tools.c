@@ -53,7 +53,7 @@ struct ErMcpDeferred {
     ErMcpImportPoll auto_edit_poll;
     char *asset_id;
     char *asset_name;
-    gboolean photo;
+    gboolean photo, library;
     double image_time; /* Timeline query or source duration. */
 };
 
@@ -65,7 +65,7 @@ static const char *const hue_ranges[] = {"master", "reds", "yellows", "greens", 
 static const McpTool tools[] = {
     {"get_project", "Get project", "The active sequence, tracks, clips, markers, playhead, in/out range and captions.",
      "{\"type\":\"object\",\"properties\":{}}", TOOL_READ},
-    {"list_media", "List media", "The active project's library, with asset IDs, kinds and source paths.",
+    {"list_media", "List media", "The active library, with asset IDs, kinds, source paths and available local scene and speech summaries.",
      "{\"type\":\"object\",\"properties\":{}}", TOOL_READ},
     {"list_looks", "List looks", "The built-in color looks that set_grade accepts, plus any .cube file by path.",
      "{\"type\":\"object\",\"properties\":{}}", TOOL_READ},
@@ -2825,11 +2825,18 @@ static JsonNode *poll_speech(const ErMcpDeferred *deferred, gboolean timed_out)
             return NULL;
         JsonObject *result = deferred->asset_id
             ? transcript_status(deferred->asset_id, "failed", "Couldn't finish recognizing speech in time.")
-            : tool_failure("The media search timed out.");
+            : tool_failure(deferred->library ? "The library index lookup timed out." : "The media search timed out.");
         return success(deferred->id, result);
     }
-    if (!er_mcp_object(payload))
+    JsonObject *object = er_mcp_object(payload);
+    if (!object)
         return success(deferred->id, tool_failure("The media request returned an invalid result."));
+    if (deferred->library) {
+        JsonNode *library = json_object_get_member(object, "library");
+        if (!library || !JSON_NODE_HOLDS_ARRAY(library))
+            return success(deferred->id, tool_failure("The library index returned an invalid result."));
+        return success(deferred->id, tool_result_limited(json_node_copy(library), 8u * 1024u * 1024u));
+    }
     /* Text and structured JSON both travel on the wire under the 32 MiB response cap. */
     return success(deferred->id, tool_result_limited(g_steal_pointer(&payload), 8u * 1024u * 1024u));
 }
@@ -3240,7 +3247,7 @@ guint er_mcp_reply_timeout(JsonObject *request)
     const char *name = er_mcp_string(params, "name");
     if (g_strcmp0(name, "get_transcript") == 0)
         return 90;
-    if (g_strcmp0(name, "search_media") == 0)
+    if (g_strcmp0(name, "search_media") == 0 || g_strcmp0(name, "list_media") == 0)
         return 30;
     if (g_strcmp0(name, "import_media") == 0)
         return 240;
@@ -3321,8 +3328,23 @@ static JsonObject *call_tool(const ErMcpActions *actions, gpointer user, JsonNod
         return tool_failure("Editroom has no active project.");
     if (g_str_equal(name, "get_project"))
         return tool_result(er_mcp_project_json(&state));
-    if (g_str_equal(name, "list_media"))
-        return tool_result(library_json(state.project));
+    if (g_str_equal(name, "list_media")) {
+        g_autoptr(JsonNode) library = library_json(state.project);
+        if (!actions->library_start || !actions->transcript_poll || !actions->transcript_free || !deferred)
+            return tool_result(g_steal_pointer(&library));
+        g_autoptr(GError) error = NULL;
+        gpointer job = actions->library_start(user, &state, library, &error);
+        if (!job)
+            return tool_failure(error ? error->message : "Could not start the library index lookup.");
+        ErMcpDeferred *reply = g_new0(ErMcpDeferred, 1);
+        reply->id = json_node_copy(id);
+        reply->job = job;
+        reply->transcript_poll = actions->transcript_poll;
+        reply->free_job = actions->transcript_free;
+        reply->library = TRUE;
+        *deferred = reply;
+        return NULL;
+    }
     if (tool->kind == TOOL_READ && g_str_equal(name, "list_looks")) {
         JsonArray *looks = json_array_new();
         for (const char *const *names = er_color_grade_looks(); names && *names; names++)
