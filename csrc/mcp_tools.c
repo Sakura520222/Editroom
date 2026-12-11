@@ -544,6 +544,64 @@ static JsonObject *track_json(const ErProject *project, const ErTrack *track)
     return value;
 }
 
+static void put_color(JsonObject *value, const char *key, ErColor color)
+{
+    g_autofree char *hex = g_strdup_printf("#%02X%02X%02X", (guint)round(color.r * 255),
+                                          (guint)round(color.g * 255), (guint)round(color.b * 255));
+    json_object_set_string_member(value, key, hex);
+}
+
+static JsonArray *motion_times(double start, double end)
+{
+    JsonArray *times = json_array_new();
+    json_array_add_double_element(times, round(start * 1000) / 1000);
+    json_array_add_double_element(times, round(end * 1000) / 1000);
+    return times;
+}
+
+static void put_motion(JsonObject *value, const char *key, const ErTransformMotion *motion, gboolean zoom)
+{
+    if (motion->mode == ER_MOTION_NONE)
+        return;
+    JsonObject *state = json_object_new();
+    const char *mode = motion->mode == ER_MOTION_IN ? "in" : motion->mode == ER_MOTION_OUT ? "out" : "in_out";
+    json_object_set_string_member(state, "mode", mode);
+    json_object_set_boolean_member(state, "smooth", motion->smooth);
+    if (!zoom || motion->from != 1)
+        time_number(state, "from", motion->from);
+    if (motion->mode != ER_MOTION_OUT)
+        json_object_set_array_member(state, "in", motion_times(motion->p1, motion->p2));
+    if (motion->mode != ER_MOTION_IN)
+        json_object_set_array_member(state, "out", motion_times(motion->p3, motion->p4));
+    json_object_set_object_member(value, key, state);
+}
+
+static JsonObject *grade_json(const ErColorGrade *grade)
+{
+    JsonObject *value = json_object_new();
+    if (grade->look) {
+        g_autofree char *label = g_path_get_basename(grade->look);
+        const gsize size = strlen(label);
+        if (size > 5 && g_ascii_strcasecmp(label + size - 5, ".cube") == 0)
+            label[size - 5] = '\0';
+        json_object_set_string_member(value, "look", label);
+        if (!g_str_equal(label, grade->look))
+            json_object_set_string_member(value, "look_file", grade->look);
+    }
+    if (grade->look_intensity != 1)
+        json_object_set_double_member(value, "look_intensity", grade->look_intensity);
+    if (grade->off)
+        json_object_set_boolean_member(value, "enabled", FALSE);
+    const char *const keys[] = {"exposure", "contrast", "saturation", "temperature", "tint",
+                                "shadows_level", "midtones_level", "highlights_level"};
+    const double values[] = {grade->exposure, grade->contrast, grade->saturation, grade->temperature, grade->tint,
+                             grade->levels[0], grade->levels[1], grade->levels[2]};
+    for (guint i = 0; i < G_N_ELEMENTS(keys); i++)
+        if (values[i] != 0)
+            time_number(value, keys[i], values[i]);
+    return value;
+}
+
 static JsonObject *clip_json(const ErProject *project, const ErClip *clip)
 {
     JsonObject *value = json_object_new();
@@ -567,10 +625,33 @@ static JsonObject *clip_json(const ErProject *project, const ErClip *clip)
         if (asset->kind != ER_MEDIA_IMAGE)
             time_number(value, "source_start", clip->source_start);
     }
-    if (clip->kind == ER_CLIP_TEXT)
+    if (clip->kind == ER_CLIP_TEXT) {
         json_object_set_string_member(value, "text", clip->text.string);
+        JsonObject *style = json_object_new();
+        const char *font = clip->text.font_name;
+        json_object_set_string_member(style, "font", font && *font ? font : "System");
+        time_number(style, "size", clip->text.size);
+        json_object_set_boolean_member(style, "bold", clip->text.bold);
+        put_color(style, "color", clip->text.color);
+        time_number(style, "x", clip->text.x);
+        time_number(style, "y", clip->text.y);
+        json_object_set_object_member(value, "style", style);
+    }
+    if (clip->kind == ER_CLIP_SOLID)
+        put_color(value, "color", clip->color);
     if (clip->speed != 1)
         json_object_set_double_member(value, "speed", clip->speed);
+    if (clip->has_ramp) {
+        const ErSpeedRamp *ramp = &clip->ramp;
+        JsonObject *state = json_object_new();
+        json_object_set_double_member(state, "from", ramp->in_to);
+        json_object_set_double_member(state, "to", ramp->out_from);
+        json_object_set_double_member(state, "ease_in", ramp->in_to - ramp->in_from);
+        json_object_set_double_member(state, "ease_out", ramp->out_to - ramp->out_from);
+        json_object_set_double_member(state, "start_speed", ramp->start_speed);
+        json_object_set_double_member(state, "end_speed", ramp->end_speed);
+        json_object_set_object_member(value, "speed_ramp", state);
+    }
     if (clip->freeze)
         json_object_set_boolean_member(value, "freeze_frame", TRUE);
     if (clip->reversed)
@@ -581,6 +662,13 @@ static JsonObject *clip_json(const ErProject *project, const ErClip *clip)
         time_number(value, "fade_in", clip->fade_in);
     if (clip->fade_out > 0)
         time_number(value, "fade_out", clip->fade_out);
+    if (clip->transition_in != ER_TRANSITION_NONE) {
+        static const char *const kinds[] = {"none", "dissolve", "dipToBlack", "wipe"};
+        JsonObject *state = json_object_new();
+        json_object_set_string_member(state, "kind", kinds[clip->transition_in]);
+        json_object_set_double_member(state, "duration", clip->transition_duration);
+        json_object_set_object_member(value, "transition_in", state);
+    }
     if (clip->linked_id) {
         for (guint i = 0; i < project->clips->len; i++) {
             const ErClip *other = project->clips->pdata[i];
@@ -602,6 +690,17 @@ static JsonObject *clip_json(const ErProject *project, const ErClip *clip)
         time_number(effect, "feather", m->feather);
         time_number(effect, "shadow", m->shadow);
         json_object_set_object_member(value, "mask", effect);
+    }
+    if (clip->has_transform) {
+        const ErClipTransform *transform = &clip->transform;
+        JsonObject *state = json_object_new();
+        time_number(state, "scale", transform->scale);
+        time_number(state, "x", transform->x);
+        time_number(state, "y", transform->y);
+        put_motion(state, "zoom", &transform->zoom, TRUE);
+        put_motion(state, "x_move", &transform->x_move, FALSE);
+        put_motion(state, "y_move", &transform->y_move, FALSE);
+        json_object_set_object_member(value, "transform", state);
     }
     if (clip->hue_saturation.present) {
         JsonObject *effect = json_object_new(), *ranges = json_object_new();
@@ -641,15 +740,15 @@ static JsonObject *clip_json(const ErProject *project, const ErClip *clip)
     if (clip->drop_shadow.present) {
         const ErTextShadow *s = &clip->drop_shadow;
         JsonObject *effect = json_object_new();
-        g_autofree char *color = g_strdup_printf("#%02X%02X%02X", (guint)round(s->color.r * 255),
-                                                (guint)round(s->color.g * 255), (guint)round(s->color.b * 255));
         json_object_set_boolean_member(effect, "on", s->on);
-        json_object_set_string_member(effect, "color", color);
+        put_color(effect, "color", s->color);
         time_number(effect, "opacity", s->opacity);
         time_number(effect, "blur", s->blur);
         time_number(effect, "distance", s->distance);
         json_object_set_object_member(value, "drop_shadow", effect);
     }
+    if (clip->grade)
+        json_object_set_object_member(value, "grade", grade_json(clip->grade));
     return value;
 }
 
@@ -800,55 +899,72 @@ static JsonNode *library_json(const ErProject *project)
     return take_array(library);
 }
 
-static gboolean valid_arguments(const McpTool *tool, JsonObject *arguments)
+static gboolean matches_schema(JsonObject *schema, JsonNode *node);
+
+static gboolean valid_properties(JsonObject *schema, JsonObject *arguments)
 {
-    g_autoptr(JsonObject) schema = parse_schema(tool);
-    JsonArray *required = json_object_has_member(schema, "required") ?
-        json_object_get_array_member(schema, "required") : NULL;
+    JsonNode *required_node = json_object_get_member(schema, "required");
+    JsonArray *required = required_node ? json_node_get_array(required_node) : NULL;
     for (guint i = 0; required && i < json_array_get_length(required); i++)
         if (!arguments || !json_object_has_member(arguments, json_array_get_string_element(required, i)))
             return FALSE;
     if (!arguments)
         return TRUE;
-    JsonObject *properties = json_object_get_object_member(schema, "properties");
+    JsonObject *properties = er_mcp_object(json_object_get_member(schema, "properties"));
     JsonObjectIter iterator;
     const char *key;
     JsonNode *node;
     json_object_iter_init(&iterator, arguments);
     while (json_object_iter_next(&iterator, &key, &node)) {
-        JsonObject *field = er_mcp_object(json_object_get_member(properties, key));
-        const char *type = er_mcp_string(field, "type");
-        if (!type) {
-            if (!field && !boolean(schema, "additionalProperties", TRUE))
-                return FALSE;
-            continue;
-        }
-        if (g_str_equal(type, "number") && (!numeric(node) || !isfinite(json_node_get_double(node))))
+        JsonObject *field = properties ? er_mcp_object(json_object_get_member(properties, key)) : NULL;
+        if (field ? !matches_schema(field, node) : !boolean(schema, "additionalProperties", TRUE))
             return FALSE;
-        if (g_str_equal(type, "integer")) {
-            const double value = numeric(node) ? json_node_get_double(node) : NAN;
-            if (!isfinite(value) || value != trunc(value))
-                return FALSE;
-        }
-        if (g_str_equal(type, "boolean") && json_node_get_value_type(node) != G_TYPE_BOOLEAN)
-            return FALSE;
-        if (g_str_equal(type, "string") && json_node_get_value_type(node) != G_TYPE_STRING)
-            return FALSE;
-        if (g_str_equal(type, "array")) {
-            if (!JSON_NODE_HOLDS_ARRAY(node))
-                return FALSE;
-            JsonObject *members = er_mcp_object(json_object_get_member(field, "items"));
-            if (g_strcmp0(er_mcp_string(members, "type"), "number") == 0) {
-                JsonArray *array = json_node_get_array(node);
-                for (guint i = 0; i < json_array_get_length(array); i++) {
-                    JsonNode *item = json_array_get_element(array, i);
-                    if (!numeric(item) || !isfinite(json_node_get_double(item)))
-                        return FALSE;
-                }
-            }
-        }
     }
     return TRUE;
+}
+
+static gboolean matches_schema(JsonObject *schema, JsonNode *node)
+{
+    JsonNode *constant = json_object_get_member(schema, "const");
+    if (constant)
+        return json_node_equal(constant, node);
+    JsonNode *alternatives = json_object_get_member(schema, "anyOf");
+    if (alternatives) {
+        JsonArray *choices = json_node_get_array(alternatives);
+        for (guint i = 0; i < json_array_get_length(choices); i++)
+            if (matches_schema(json_array_get_object_element(choices, i), node))
+                return TRUE;
+        return FALSE;
+    }
+    const char *type = er_mcp_string(schema, "type");
+    if (!type)
+        return TRUE;
+    if (g_str_equal(type, "number") || g_str_equal(type, "integer")) {
+        const double value = numeric(node) ? json_node_get_double(node) : NAN;
+        return isfinite(value) && (!g_str_equal(type, "integer") || value == trunc(value));
+    }
+    if (g_str_equal(type, "boolean"))
+        return json_node_get_value_type(node) == G_TYPE_BOOLEAN;
+    if (g_str_equal(type, "string"))
+        return json_node_get_value_type(node) == G_TYPE_STRING;
+    if (g_str_equal(type, "object"))
+        return JSON_NODE_HOLDS_OBJECT(node);
+    if (g_str_equal(type, "array")) {
+        if (!JSON_NODE_HOLDS_ARRAY(node))
+            return FALSE;
+        JsonObject *items = er_mcp_object(json_object_get_member(schema, "items"));
+        JsonArray *array = json_node_get_array(node);
+        for (guint i = 0; items && i < json_array_get_length(array); i++)
+            if (!matches_schema(items, json_array_get_element(array, i)))
+                return FALSE;
+    }
+    return TRUE;
+}
+
+static gboolean valid_arguments(const McpTool *tool, JsonObject *arguments)
+{
+    g_autoptr(JsonObject) schema = parse_schema(tool);
+    return valid_properties(schema, arguments);
 }
 
 static JsonArray *linked_clips(const ErProject *project, const char *id)
@@ -1345,15 +1461,26 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
         return take_object(track_json(project, track));
     }
     if (g_str_equal(name, "set_in_out")) {
-        double in = number(args, "in", NAN), out = number(args, "out", NAN);
-        JsonNode *clear = args ? json_object_get_member(args, "clear") : NULL;
-        if ((!isnan(in) && !timeline_point(project, in)) || (!isnan(out) && !timeline_point(project, out))) {
-            tool_error(error, "The range is outside the available timeline.");
-            return NULL;
-        }
-        if (clear && json_node_get_boolean(clear)) {
+        if (boolean(args, "clear", FALSE)) {
             er_project_clear_range(project);
         } else {
+            double in = number(args, "in", NAN), out = number(args, "out", NAN);
+            if (isnan(in) && isnan(out)) {
+                tool_error(error, "Give in and/or out, or clear: true.");
+                return NULL;
+            }
+            if (!isnan(in))
+                in = round(MAX(0, in) * project->fps) / project->fps;
+            if (!isnan(out))
+                out = round(MAX(0, out) * project->fps) / project->fps;
+            if ((!isnan(in) && !timeline_point(project, in)) || (!isnan(out) && !timeline_point(project, out))) {
+                tool_error(error, "The range is outside the available timeline.");
+                return NULL;
+            }
+            if (out <= in) {
+                tool_error(error, "out has to be after in.");
+                return NULL;
+            }
             if (!isnan(in))
                 er_project_set_range_edge(project, TRUE, in);
             if (!isnan(out))
@@ -1558,9 +1685,11 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
         for (guint i = 0; i < count; i++) {
             const char *id = json_node_get_string(json_array_get_element(ids, i));
             const ErClip *clip = er_project_clip(project, id);
-            if (!clip || (clip->linked_id && g_hash_table_contains(deleted_links, clip->linked_id)))
+            if (!clip)
                 continue;
-            const char *link = clip->linked_id;
+            g_autofree char *link = clip->linked_id ? g_ascii_strdown(clip->linked_id, -1) : NULL;
+            if (link && g_hash_table_contains(deleted_links, link))
+                continue;
             g_autoptr(GError) failure = NULL;
             if (ripple ? !er_project_ripple_delete(project, id, &failure)
                        : !er_project_remove(project, id, &failure)) {
@@ -1571,7 +1700,7 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
                 return NULL;
             }
             if (link)
-                g_hash_table_add(deleted_links, g_ascii_strdown(link, -1));
+                g_hash_table_add(deleted_links, g_steal_pointer(&link));
         }
         *changed = TRUE;
         JsonObject *result = json_object_new();
@@ -1972,7 +2101,7 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
         JsonNode *node = json_object_get_member(args, "marker_ids");
         JsonArray *ids = node && JSON_NODE_HOLDS_ARRAY(node) ? json_node_get_array(node) : NULL;
         const guint count = ids ? json_array_get_length(ids) : 0;
-        if (!all && !count) {
+        if (all ? project->markers->len == 0 : count == 0) {
             tool_error(error, "Give marker_ids, or all: true.");
             return NULL;
         }
@@ -2000,10 +2129,10 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
         const guint count = ids ? json_array_get_length(ids) : (single ? 1 : 0);
         static const char *const knobs[] = {"look_intensity", "exposure", "contrast", "saturation",
             "temperature", "tint", "shadows_level", "midtones_level", "highlights_level", "enabled"};
-        gboolean touched = count > 0 && json_object_has_member(args, "look");
+        gboolean touched = json_object_has_member(args, "look");
         for (guint i = 0; i < G_N_ELEMENTS(knobs); i++)
             touched |= json_object_has_member(args, knobs[i]);
-        if (!touched) {
+        if (!count || !touched) {
             tool_error(error, "Nothing to change: give clip_ids and at least one setting.");
             return NULL;
         }
@@ -2032,7 +2161,7 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
             }
         }
         /* The look resolves once and applies to every clip. */
-        char *look_value = NULL;
+        g_autofree char *look_value = NULL;
         gboolean look_clear = FALSE;
         g_autoptr(GError) failure = NULL;
         if (json_object_has_member(args, "look")) {
@@ -2081,11 +2210,8 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
             if (!clip)
                 continue;
             ErColorGrade grade = clip->grade ? *clip->grade : er_color_grade_default();
-            grade.look = g_strdup(grade.look);
-            if (look_clear || look_value) {
-                g_free(grade.look);
-                grade.look = look_clear ? NULL : g_strdup(look_value);
-            }
+            g_autofree char *look = g_strdup(look_clear ? NULL : (look_value ? look_value : grade.look));
+            grade.look = look;
             if (json_object_has_member(args, "look_intensity"))
                 grade.look_intensity = CLAMP(number(args, "look_intensity", 1), 0, 1);
             if (json_object_has_member(args, "exposure"))
@@ -2113,16 +2239,13 @@ static JsonNode *edit_project(const McpTool *tool, ErProject *project, const ErP
                 grade.temperature == 0 && grade.tint == 0 && !grade.off;
             for (guint n = 0; is_neutral && n < 3; n++)
                 is_neutral = grade.levels[n] == 0 && grade.wheels[n].x == 0 && grade.wheels[n].y == 0;
-            g_free(grade.look);
             const gboolean applied = er_project_set_grade(project, id, is_neutral ? NULL : &grade, &failure);
             if (!applied && failure) {
                 g_propagate_error(error, g_steal_pointer(&failure));
-                g_free(look_value);
                 return NULL;
             }
             applied_any |= applied;
         }
-        g_free(look_value);
         *changed = applied_any;
         JsonArray *graded = json_array_new();
         for (guint i = 0; i < count; i++) {
@@ -3229,14 +3352,20 @@ static JsonObject *call_tool(const ErMcpActions *actions, gpointer user, JsonNod
     }
     if (tool->kind == TOOL_EXPORT)
         return queue_export(actions, user, &state, id, args, deferred);
-    g_autoptr(ErProject) before = er_project_copy(state.project);
+    g_autoptr(ErProject) edited = er_project_copy(state.project);
     g_autoptr(GError) error = NULL;
     gboolean changed = FALSE;
-    JsonNode *result = edit_project(tool, state.project, before, args, &changed, &error);
+    JsonNode *result = edit_project(tool, edited, state.project, args, &changed, &error);
     if (!result)
         return tool_failure(error ? error->message : "The edit could not be applied.");
-    if (changed)
-        actions->commit(user, &state, g_steal_pointer(&before), tool->title);
+    if (changed) {
+        /* Keep the editor's project address. The swap gives commit the original
+           document and discards partial edits automatically on failure. */
+        ErProject before = *state.project;
+        *state.project = *edited;
+        *edited = before;
+        actions->commit(user, &state, g_steal_pointer(&edited), tool->title);
+    }
     return tool_result(result);
 }
 

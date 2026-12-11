@@ -122,6 +122,77 @@ QJsonArray projectClips(McpClient &client)
     return value.toArray();
 }
 
+QJsonValue valueOfType(const QJsonObject &field)
+{
+    const auto type = field.value(u"type"_s).toString();
+    if (type == u"string"_s)
+        return u"fixture"_s;
+    if (type == u"boolean"_s)
+        return false;
+    if (type == u"number"_s || type == u"integer"_s)
+        return 0;
+    if (type == u"array"_s)
+        return QJsonArray{};
+    return QJsonObject{};
+}
+
+bool verifyTransportContracts(McpClient &client, QProcess &bridge, EditorController &editor)
+{
+    int next = 100;
+    const auto stdio = [&](const QString &method, const QJsonObject &params = {}) {
+        const auto data = rpc(next++, method, params) + '\n';
+        if (bridge.write(data) != data.size())
+            return QJsonObject{};
+        return readLine(bridge);
+    };
+    const auto listed = result(client.send(u"tools/list"_s));
+    CHECK(listed == result(stdio(u"tools/list"_s)));
+    const auto tools = listed.value(u"tools"_s).toArray();
+    CHECK(tools.size() == 45);
+    const auto before = content(client.call(GetProject));
+    const auto undo = editor.undoSteps(), redo = editor.redoSteps();
+    const auto rejects = [&](const QJsonObject &params) {
+        const auto http = client.send(u"tools/call"_s, params);
+        const auto viaStdio = stdio(u"tools/call"_s, params);
+        if (toolError(http) && result(http) == result(viaStdio) &&
+            toolText(http) == u"Tool arguments do not match its input schema."_s)
+            return true;
+        qCritical().noquote() << params << http << viaStdio;
+        return false;
+    };
+    int fields = 0;
+    for (const auto &tool : tools) {
+        const auto definition = tool.toObject();
+        const auto name = definition.value(u"name"_s).toString();
+        const auto schema = definition.value(u"inputSchema"_s).toObject();
+        const auto properties = schema.value(u"properties"_s).toObject();
+        const auto required = schema.value(u"required"_s).toArray();
+        CHECK(rejects({{u"name"_s, name}, {u"arguments"_s, QJsonArray{}}}));
+        if (!required.isEmpty())
+            CHECK(rejects(McpTest::tool(name)));
+        QJsonObject placeholders;
+        for (const auto &key : required)
+            placeholders.insert(key.toString(), valueOfType(properties.value(key.toString()).toObject()));
+        for (auto it = properties.constBegin(); it != properties.constEnd(); ++it) {
+            auto arguments = placeholders;
+            arguments.insert(it.key(), QJsonValue(QJsonValue::Null));
+            CHECK(rejects(McpTest::tool(name, arguments)));
+            const auto field = it.value().toObject();
+            if (field.value(u"type"_s) == u"array"_s) {
+                const auto item = field.value(u"items"_s).toObject();
+                arguments.insert(it.key(), QJsonArray{valueOfType(item), QJsonValue(QJsonValue::Null)});
+                CHECK(rejects(McpTest::tool(name, arguments)));
+            }
+            ++fields;
+        }
+    }
+    CHECK(content(client.call(GetProject)) == before && content(stdio(u"tools/call"_s, McpTest::tool(GetProject))) == before);
+    CHECK(result(client.call(ListMedia)) == result(stdio(u"tools/call"_s, McpTest::tool(ListMedia))));
+    CHECK(editor.undoSteps() == undo && editor.redoSteps() == redo);
+    qInfo() << "MCP HTTP/stdio schemas match and rejected bad values in" << fields << "fields across" << tools.size() << "tools";
+    return true;
+}
+
 // list_media answers with a JSON array in the text item, not structuredContent.
 QJsonArray libraryList(McpClient &client)
 {
@@ -261,10 +332,35 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     CHECK(!redVideo.isEmpty() && !redAudio.isEmpty() && !blueVideo.isEmpty() && !photoClip.isEmpty());
     CHECK(clipAt(layout, u"V1"_s, 0).value(u"linked_to"_s).toString() == redAudio);
 
+    CHECK(!toolError(client.call(u"add_track"_s, {{u"kind"_s, u"video"_s}})));
+    const auto extra = content(client.call(AddClip, {{u"asset_id"_s, assets.at(2).toObject().value(u"id"_s)},
+                                                      {u"track"_s, u"V2"_s}})).value(u"added"_s).toArray();
+    CHECK(extra.size() == 1);
+    const auto lockedPhoto = extra.first().toObject().value(u"id"_s).toString();
+    CHECK(!toolError(client.call(u"set_track"_s, {{u"track"_s, u"V2"_s}, {u"locked"_s, true}})));
+    CHECK(replied(client.call(SaveProject), u"Saved."_s));
+    const auto beforeGrade = editor->undoSteps();
+    const auto lockedBatch = client.call(SetGrade, {{u"clip_ids"_s, QJsonArray{redVideo, lockedPhoto}},
+                                                    {u"exposure"_s, 1.0}});
+    CHECK(toolError(lockedBatch) && editor->undoSteps() == beforeGrade && !editor->dirty());
+    CHECK(replied(client.call(SaveProject), u"Saved."_s));
+    const Project unchanged(er_project_load(mainPath.toUtf8().constData(), nullptr));
+    CHECK(unchanged && savedClip(unchanged.get(), redVideo) && !savedClip(unchanged.get(), redVideo)->grade);
+    for (int i = 0; i < 3; ++i)
+        editor->undo();
+    CHECK(projectClips(client) == layout);
+
+    const auto noRange = client.call(u"set_in_out"_s);
+    CHECK(toolError(noRange) && toolText(noRange) == u"Give in and/or out, or clear: true."_s);
+    const auto inverted = client.call(u"set_in_out"_s, {{u"in"_s, 2.02}, {u"out"_s, 2.03}});
+    CHECK(toolError(inverted) && toolText(inverted) == u"out has to be after in."_s);
+    CHECK(content(client.call(GetProject)).value(u"in_out"_s).isNull());
+
     // Transitions: adjacent cut takes dissolve and none, wrong spot and kind refuse.
     auto transition = client.call(SetTransition, {{u"clip_id"_s, blueVideo}, {u"kind"_s, u"dissolve"_s}});
     CHECK(!toolError(transition) && clips(transition).size() == 1
           && clips(transition).at(0).toObject().value(u"id"_s).toString() == blueVideo);
+    CHECK(clips(transition).first().toObject().value(u"transition_in"_s).toObject().value(u"duration"_s) == 0.5);
     CHECK(editor->canUndo() && editor->dirty());
     CHECK(verifyTransitions(client, mainPath, blueVideo));
     CHECK(toolError(client.call(SetTransition, {{u"clip_id"_s, redVideo}, {u"kind"_s, u"dissolve"_s}})));
@@ -360,6 +456,7 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
                                               {u"size"_s, 96}, {u"color"_s, u"#FF4A1C"_s}});
     CHECK(!toolError(styled) && clips(styled).size() == 1
           && clips(styled).at(0).toObject().value(u"text"_s).toString() == u"改词"_s);
+    CHECK(clips(styled).first().toObject().value(u"style"_s).toObject().value(u"color"_s) == u"#FF4A1C"_s);
     CHECK(toolError(client.call(AddTitle, {{u"text"_s, u"   "_s}})));
     CHECK(toolError(client.call(SetTitleStyle, {{u"clip_id"_s, redVideo}, {u"size"_s, 40}})));
 
@@ -369,6 +466,7 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
           && solidClips.at(0).toObject().value(u"track"_s).toString() == u"V3"_s
           && solidClips.at(0).toObject().value(u"start"_s).toDouble() == 0
           && solidClips.at(0).toObject().value(u"duration"_s).toDouble() == 2);
+    CHECK(solidClips.first().toObject().value(u"color"_s) == u"#1A1A1A"_s);
     const auto solidId = solidClips.at(0).toObject().value(u"id"_s).toString();
     CHECK(!toolError(client.call(SetSolidColor, {{u"clip_id"_s, solidId}, {u"color"_s, u"#204080"_s}})));
     CHECK(toolError(client.call(SetSolidColor, {{u"clip_id"_s, redVideo}, {u"color"_s, u"#204080"_s}})));
@@ -396,6 +494,9 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     auto marker = content(client.call(u"set_marker"_s, {{u"time"_s, 2.5}, {u"name"_s, u"检查点"_s}}));
     const auto markerId = marker.value(u"id"_s).toString();
     CHECK(!markerId.isEmpty());
+    const int markerHistory = editor->undoSteps();
+    CHECK(toolError(client.call(DeleteMarkers, {{u"marker_ids"_s, QJsonArray{markerId, 7}}})));
+    CHECK(editor->undoSteps() == markerHistory && content(client.call(GetProject)).value(u"markers"_s).toArray().size() == 1);
     auto noneGiven = client.call(DeleteMarkers);
     CHECK(toolError(noneGiven) && toolText(noneGiven) == u"Give marker_ids, or all: true."_s);
     auto oneGone = client.call(DeleteMarkers, {{u"marker_ids"_s, QJsonArray{markerId}}});
@@ -404,6 +505,7 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     CHECK(!toolError(client.call(u"set_marker"_s, {{u"time"_s, 2}})));
     auto allGone = client.call(DeleteMarkers, {{u"all"_s, true}});
     CHECK(!toolError(allGone) && content(allGone).value(u"markers_left"_s) == 0);
+    CHECK(toolError(client.call(DeleteMarkers, {{u"all"_s, true}})));
 
     // Looks: the built-in list, applying one, a .cube by path, and clearing back to neutral.
     auto looks = client.call(u"list_looks"_s);
@@ -413,6 +515,7 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     if (toolError(graded))
         qCritical().noquote() << "grade reply" << result(graded);
     CHECK(!toolError(graded) && clips(graded).size() == 1);
+    CHECK(clips(graded).first().toObject().value(u"grade"_s).toObject().value(u"exposure"_s) == 0.5);
     CHECK(replied(client.call(SaveProject), u"Saved."_s));
     GError *gradeFailure = nullptr;
     Project gradedProject(er_project_load(mainPath.toUtf8().constData(), &gradeFailure));
@@ -421,8 +524,14 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     const ErClip *gradedClip = savedClip(gradedProject.get(), redVideo);
     CHECK(gradedClip && gradedClip->grade && gradedClip->grade->exposure == 0.5
           && gradedClip->grade->saturation == 20 && gradedClip->grade->look == nullptr);
-    CHECK(!toolError(client.call(SetGrade, {{u"clip_id"_s, redVideo}, {u"look"_s, u"Warm film"_s}})));
-    CHECK(!toolError(client.call(SetGrade, {{u"clip_id"_s, redVideo}, {u"look"_s, media.lut}})));
+    const auto builtIn = client.call(SetGrade, {{u"clip_id"_s, redVideo}, {u"look"_s, u"Warm film"_s}});
+    CHECK(!toolError(builtIn) && clips(builtIn).first().toObject().value(u"grade"_s).toObject().value(u"look"_s) == u"Warm film"_s);
+    const auto fromFile = client.call(SetGrade, {{u"clip_id"_s, redVideo}, {u"look"_s, media.lut}});
+    CHECK(!toolError(fromFile) && clips(fromFile).first().toObject().value(u"grade"_s).toObject().value(u"look_file"_s) == media.lut);
+    CHECK(replied(client.call(SaveProject), u"Saved."_s));
+    const Project looked(er_project_load(mainPath.toUtf8().constData(), nullptr));
+    const ErClip *withLook = looked ? savedClip(looked.get(), redVideo) : nullptr;
+    CHECK(withLook && withLook->grade && QString::fromUtf8(withLook->grade->look) == media.lut);
     auto badCube = client.call(SetGrade, {{u"clip_id"_s, redVideo}, {u"look"_s, media.badLut}});
     CHECK(toolError(badCube) && toolText(badCube).contains(u"isn't a 3D .cube LUT"_s));
     auto unknownLook = client.call(SetGrade, {{u"clip_id"_s, redVideo}, {u"look"_s, u"不存在风格"_s}});
@@ -431,6 +540,8 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     CHECK(toolError(audioGrade) && toolText(audioGrade).endsWith(u"is sound; it has no color."_s));
     auto noGrade = client.call(SetGrade, {{u"clip_id"_s, redVideo}});
     CHECK(toolError(noGrade) && toolText(noGrade) == u"Nothing to change: give clip_ids and at least one setting."_s);
+    const auto noSelector = client.call(SetGrade, {{u"exposure"_s, 0.5}});
+    CHECK(toolError(noSelector) && toolText(noSelector) == toolText(noGrade));
     CHECK(!toolError(client.call(SetGrade, {{u"clip_ids"_s, QJsonArray{redVideo}},
                                             {u"look"_s, u"none"_s}, {u"exposure"_s, 0}, {u"saturation"_s, 0}})));
     CHECK(replied(client.call(SaveProject), u"Saved."_s));
@@ -444,6 +555,7 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     CHECK(!toolError(ramp) && rampClips.size() == 2
           && rampClips.at(0).toObject().value(u"speed"_s).toDouble() == 4
           && rampClips.at(1).toObject().value(u"speed"_s).toDouble() == 4);
+    CHECK(rampClips.first().toObject().value(u"speed_ramp"_s).toObject().value(u"end_speed"_s) == 4);
     CHECK(replied(client.call(SaveProject), u"Saved."_s));
     Project ramped(er_project_load(mainPath.toUtf8().constData(), nullptr));
     const ErClip *rampedClip = ramped ? savedClip(ramped.get(), redVideo) : nullptr;
@@ -473,6 +585,9 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     auto zoomed = client.call(SetTransform, {{u"clip_id"_s, redVideo}, {u"zoom"_s, u"in"_s},
                                              {u"zoom_seconds"_s, 0.2}});
     CHECK(!toolError(zoomed));
+    const auto zoom = clips(zoomed).first().toObject().value(u"transform"_s).toObject().value(u"zoom"_s).toObject();
+    const QJsonArray expectedZoom{0, 0.2};
+    CHECK(zoom.value(u"mode"_s) == u"in"_s && zoom.value(u"in"_s).toArray() == expectedZoom);
     CHECK(replied(client.call(SaveProject), u"Saved."_s));
     Project zoomProject(er_project_load(mainPath.toUtf8().constData(), nullptr));
     const ErClip *zoomClip = zoomProject ? savedClip(zoomProject.get(), redVideo) : nullptr;
@@ -557,6 +672,7 @@ bool verify(const QString &ffmpeg, const QString &program, const QTemporaryDir &
     };
     CHECK(send(rpc(1, u"initialize"_s, hello())) && result(readLine(bridge)).contains(u"protocolVersion"_s));
     CHECK(send(rpc(-1, u"notifications/initialized"_s)));
+    CHECK(verifyTransportContracts(client, bridge, *editor));
     const auto frozenId = freezeClips.at(0).toObject().value(u"id"_s).toString();
     CHECK(send(rpc(2, u"tools/call"_s, tool(DeleteClips, {{u"clip_ids"_s, QJsonArray{frozenId}}}))));
     CHECK(content(readLine(bridge)).value(u"deleted"_s) == 1);
