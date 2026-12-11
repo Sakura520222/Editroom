@@ -480,7 +480,16 @@ static gboolean verify_hdr(const char *ffmpeg, const char *directory)
         }
     }
     CHECK(er_project_set_fade(reopened, clip->id, 0.1, 0, ER_FADE_LINEAR, ER_FADE_LINEAR, &error));
+#ifdef G_OS_WIN32
+    g_autoptr(ErMedia) faded = er_media_new(reopened, &error);
+    CHECK(faded);
+    int faded_width, faded_height;
+    g_autoptr(GBytes) faded_frame = er_media_seek(faded, 0.05, HDR_WIDTH, HDR_HEIGHT,
+                                                &faded_width, &faded_height, &error);
+    CHECK(faded_frame);
+#else
     CHECK(!er_media_new(reopened, &error) && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED));
+#endif
     g_unlink(sun);
     g_unlink(shade);
     g_unlink(room);

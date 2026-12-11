@@ -7,6 +7,7 @@
 
 #ifdef G_OS_WIN32
 #include "captions.h"
+#include "clip_grade.h"
 #include "clip_time.h"
 #include "media.h"
 #include "project_internal.h"
@@ -284,6 +285,15 @@ static void make_timeline_fixture(const char *ffmpeg, const char *file, const ch
     g_autofree char *pattern = g_strdup_printf("nullsrc=s=%dx%d:r=%d:d=3,format=%s,"
         "geq=lum='%s':cb='%s':cr='%s',setparams=range=tv:color_primaries=%s:color_trc=%s:colorspace=%s",
         COLOR_W, COLOR_H, COLOR_FPS, pix, y, u, v, primaries, transfer, matrix);
+    if (g_str_equal(encoder, "hevc_nvenc")) {
+        const char *const hevc[] = {ffmpeg, "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", pattern,
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=3", "-c:v", encoder,
+            "-pix_fmt", "p010le", "-preset", "p5", "-rc", "constqp", "-qp", "6", "-g", "90", "-bf", "2",
+            "-c:a", "pcm_s16le", "-color_range", "tv", "-colorspace", matrix,
+            "-color_primaries", primaries, "-color_trc", transfer, file, NULL};
+        ffmpeg_run(hevc);
+        return;
+    }
     const char *const command[] = {ffmpeg, "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", pattern,
         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=3",
         "-c:v", encoder, "-pix_fmt", pix, "-c:a", "pcm_s16le", "-color_range", "tv",
@@ -336,6 +346,35 @@ static ErProject *color_project(gboolean hdr)
     p->height = COLOR_H;
     p->fps = COLOR_FPS;
     return p;
+}
+
+static void validate_nvenc_gop(const char *path, enum AVColorTransferCharacteristic transfer)
+{
+    AVFormatContext *input = NULL;
+    g_assert_cmpint(avformat_open_input(&input, path, NULL, NULL), >=, 0);
+    g_assert_cmpint(avformat_find_stream_info(input, NULL), >=, 0);
+    int index = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
+    g_assert_cmpint(index, >=, 0);
+    const AVCodecParameters *p = input->streams[index]->codecpar;
+    g_assert_cmpint(p->codec_id, ==, AV_CODEC_ID_HEVC);
+    g_assert_cmpint(p->profile, ==, AV_PROFILE_HEVC_MAIN_10);
+    g_assert_cmpint(p->color_trc, ==, transfer);
+    g_assert_cmpint(p->color_space, ==, AVCOL_SPC_BT2020_NCL);
+    AVPacket *packet = av_packet_alloc();
+    unsigned frames = 0, keys = 0;
+    while (av_read_frame(input, packet) >= 0) {
+        if (packet->stream_index == index) {
+            frames++;
+            keys += (packet->flags & AV_PKT_FLAG_KEY) != 0;
+        }
+        av_packet_unref(packet);
+    }
+    av_packet_free(&packet);
+    avformat_close_input(&input);
+    g_assert_cmpuint(frames, ==, 90);
+    g_assert_cmpuint(keys, ==, 1);
+    g_print("NVENC %s input: HEVC Main10, %u keyframe in %u frames.\n",
+            transfer == AVCOL_TRC_ARIB_STD_B67 ? "HLG" : "PQ", keys, frames);
 }
 
 static const ErClip *place_color(ErProject *p, const char *file, double at, double offset, double length)
@@ -483,7 +522,268 @@ static void verify_mixed_export(const char *ffmpeg, ErProject *project, ErMedia 
         verify_main10(ffmpeg, output, raw);
 }
 
-static void verify_color_timeline(const char *ffmpeg, const char *dir)
+static gboolean export_hdr_checked(const ErProject *p, const char *file)
+{
+    g_autoptr(GError) error = NULL;
+    if (er_media_export_as(p, file, ER_EXPORT_HEVC, &error)) {
+        validate_tags(file, TRUE, FALSE);
+        return TRUE;
+    }
+    g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+    g_assert_nonnull(strstr(error->message, "编码器"));
+    g_assert_false(g_file_test(file, G_FILE_TEST_EXISTS));
+    g_print("No usable Main10 encoder. HDR edit previews were checked.\n");
+    return FALSE;
+}
+
+static const guint8 *decoded_file(const char *ffmpeg, const char *input, const char *type,
+                                  const char *output, gsize *length)
+{
+    const char *const yuv[] = {ffmpeg, "-v", "error", "-nostdin", "-y", "-i", input, "-an",
+                              "-pix_fmt", "yuv420p10le", "-f", "rawvideo", output, NULL};
+    const char *const audio[] = {ffmpeg, "-v", "error", "-nostdin", "-y", "-i", input, "-vn",
+                                "-ac", "1", "-ar", "48000", "-f", "f32le", output, NULL};
+    ffmpeg_run(g_str_equal(type, "10-bit") ? yuv : audio);
+    char *bytes = NULL;
+    g_autoptr(GError) error = NULL;
+    g_assert_true(g_file_get_contents(output, &bytes, length, &error));
+    g_assert_no_error(error);
+    g_unlink(output);
+    return (const guint8 *)bytes;
+}
+
+static void verify_hlg_layers(const char *ffmpeg, const char *const files[5],
+                               const char *srt, const char *dir)
+{
+    g_autoptr(ErProject) p = color_project(TRUE);
+    g_autofree char *hlg_id = NULL, *pq_id = NULL;
+    for (int i = 0; i < 5; ++i) {
+        const ErClip *clip = place_color(p, files[i], i, i == 0 ? 1.2 : 0.2, 1);
+        if (i == 1) hlg_id = g_strdup(clip->id);
+        if (i == 2) pq_id = g_strdup(clip->id);
+    }
+    g_autoptr(GError) error = NULL;
+    g_autoptr(ErMedia) base = er_media_new(p, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(base);
+    const ErTrack *upper = p->video_tracks->pdata[1];
+    ErColor fill = {.r = 1, .g = 0.1, .b = 0, .a = 0.85};
+    const ErClip *solid = er_project_add_solid(p, 0.2, 0.55, &fill, upper->id, &error);
+    g_assert_nonnull(solid);
+    g_autofree char *solid_id = g_strdup(solid->id);
+    ErClipMask mask = er_clip_mask_default();
+    mask.width = mask.height = 0.5;
+    g_assert_true(er_project_set_mask(p, solid_id, &mask, &error));
+    g_assert_true(er_project_set_fade(p, solid_id, 0.15, 0.15, ER_FADE_LINEAR, ER_FADE_LINEAR, &error));
+    const ErColor green = {.g = 1, .a = 1};
+    const ErClip *screen = er_project_add_solid(p, 3.1, 0.6, &green, upper->id, &error);
+    g_assert_nonnull(screen);
+    ErChromaKey key = er_chroma_key_default();
+    g_assert_true(er_project_set_chroma_key(p, screen->id, &key, &error));
+    ErTextStyle title = *er_text_style_default();
+    title.string = "HLG";
+    title.x = 0.21;
+    title.y = 0.30;
+    title.size = 240;
+    g_assert_nonnull(er_project_add_text(p, 2.1, 0.6, &title, upper->id, &error));
+    g_assert_true(er_project_import_srt(p, pq_id, srt, &error));
+    ErColorGrade grade = er_color_grade_default();
+    grade.exposure = 0.3;
+    g_assert_true(er_project_set_grade(p, hlg_id, &grade, &error));
+    ErLevelsAdjust levels = {.present = TRUE, .on = TRUE, .black = 10, .white = 255, .gamma = 0.9};
+    g_assert_true(er_project_set_levels(p, hlg_id, &levels, &error));
+    g_assert_true(er_project_set_transition(p, hlg_id, ER_TRANSITION_DISSOLVE, 0.2, &error));
+    g_assert_no_error(error);
+    g_autoptr(ErMedia) edited = er_media_new(p, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(edited);
+    verify_playback_cut(edited);
+
+    g_autoptr(GBytes) plain_solid = color_picture(base, 14), masked_solid = color_picture(edited, 14);
+    g_assert_cmpint(color_sample(masked_solid, 128, 72, 0), >, color_sample(plain_solid, 128, 72, 0) + 15);
+    g_assert_cmpint(ABS(color_sample(masked_solid, 16, 72, 0) - color_sample(plain_solid, 16, 72, 0)), <=, 3);
+    g_autoptr(GBytes) before_fade = color_picture(base, 8), during_fade = color_picture(edited, 8);
+    g_assert_cmpint(color_sample(during_fade, 128, 72, 0), >, color_sample(before_fade, 128, 72, 0));
+    g_assert_cmpint(color_sample(during_fade, 128, 72, 0), <, color_sample(masked_solid, 128, 72, 0));
+    g_autoptr(GBytes) plain_grade = color_picture(base, 51), graded = color_picture(edited, 51);
+    g_assert_cmpint(compare_patches(plain_grade, graded), >, 8);
+    double reveal_start, reveal_end;
+    g_assert_true(er_project_transition_span(p, hlg_id, &reveal_start, &reveal_end));
+    int dissolve_mid = (int)lround((reveal_start + reveal_end) * COLOR_FPS / 2);
+    g_autoptr(GBytes) near_cut = color_picture(edited, dissolve_mid);
+    g_assert_cmpint(color_sample(near_cut, 110, 50, 0), >, color_sample(plain_solid, 110, 50, 0));
+    g_assert_cmpint(color_sample(near_cut, 110, 50, 0), <, color_sample(graded, 110, 50, 0));
+
+    g_autoptr(GBytes) no_text = color_picture(base, 72), both_texts = color_picture(edited, 72);
+    guint title_pixels = 0, caption_pixels = 0;
+    for (int y = 23; y < 65; ++y)
+        for (int x = 5; x < 95; ++x)
+            title_pixels += color_sample(both_texts, x, y, 0) > color_sample(no_text, x, y, 0) + 35;
+    for (int y = 88; y < 136; ++y)
+        for (int x = 48; x < 208; ++x)
+            caption_pixels += ABS(color_sample(both_texts, x, y, 0) - color_sample(no_text, x, y, 0)) > 20;
+    g_assert_cmpuint(title_pixels, >, 40);
+    g_assert_cmpuint(caption_pixels, >, 40);
+    g_autoptr(GBytes) plain_log = color_picture(base, 102), keyed = color_picture(edited, 102);
+    int key_delta = compare_patches(plain_log, keyed);
+    g_assert_cmpint(key_delta, <=, 3);
+    g_print("HDR layers: title %u pixels, subtitles %u pixels, masked fill R %d, grade delta %d, green key delta %d.\n",
+            title_pixels, caption_pixels, color_sample(masked_solid, 128, 72, 0),
+            compare_patches(plain_grade, graded), key_delta);
+
+    g_autofree char *output = g_build_filename(dir, "HDR layers.mp4", NULL);
+    g_autofree char *raw = g_build_filename(dir, "HDR layers.raw", NULL);
+    if (export_hdr_checked(p, output)) {
+        g_autoptr(ErProject) reimport = color_project(TRUE);
+        place_color(reimport, output, 0, 0, 5);
+        g_autoptr(ErMedia) decoded = er_media_new(reimport, &error);
+        g_assert_no_error(error);
+        const int frames[] = {8, 14, dissolve_mid, 51, 72, 102};
+        int delta = 0;
+        for (unsigned i = 0; i < G_N_ELEMENTS(frames); ++i) {
+            g_autoptr(GBytes) before = color_picture(edited, frames[i]);
+            g_autoptr(GBytes) after = color_picture(decoded, frames[i]);
+            delta = MAX(delta, compare_patches(before, after));
+        }
+        g_autoptr(GBytes) burned = color_picture(decoded, 72);
+        double difference = 0;
+        for (int y = 23; y < 136; ++y)
+            for (int x = 5; x < 208; ++x)
+                difference += ABS(color_sample(both_texts, x, y, 0) - color_sample(burned, x, y, 0));
+        double glyph_mae = difference / ((136 - 23) * (208 - 5));
+        g_assert_cmpint(delta, <=, 8);
+        g_assert_cmpfloat(glyph_mae, <, 5);
+        gsize length;
+        g_autofree const guint8 *yuv = decoded_file(ffmpeg, output, "10-bit", raw, &length);
+        const gsize frame = (gsize)COLOR_W * COLOR_H * 3;
+        g_assert_cmpuint(length, ==, frame * 150);
+        int white = 0;
+        for (int y = 23; y < 65; ++y)
+            for (int x = 5; x < 64; ++x)
+                white = MAX(white, AV_RL16(yuv + frame * 72 + 2 * (y * COLOR_W + x)));
+        unsigned bits = 0;
+        for (int x = 20; x < COLOR_W - 20; ++x)
+            bits |= 1u << (AV_RL16(yuv + frame * 51 + 2 * (50 * COLOR_W + x)) & 3);
+        g_print("HDR layers exported: title white Y' %d, graded low bits 0x%x, preview/export patch delta %d, glyph MAE %.2f.\n",
+                white, bits, delta, glyph_mae);
+        g_assert_cmpint(ABS(white - 721), <=, 18);
+        g_assert_cmpuint(bits, ==, 0xf);
+        g_unlink(output);
+    }
+}
+
+static void verify_hlg_geometry_limits(const char *ffmpeg, const char *input, const char *dir)
+{
+    g_autofree char *rotated = g_build_filename(dir, "HDR rotated.mov", NULL);
+    const char *const command[] = {ffmpeg, "-nostdin", "-v", "error", "-y", "-display_rotation:v:0", "90",
+        "-i", input, "-map", "0", "-c", "copy", "-movflags", "+write_colr", rotated, NULL};
+    ffmpeg_run(command);
+    g_autoptr(ErProject) p = color_project(TRUE);
+    place_color(p, rotated, 0, 0, 1);
+    g_autoptr(GError) error = NULL;
+    g_assert_null(er_media_new(p, &error));
+    g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+    g_assert_nonnull(strstr(error->message, "旋转"));
+    g_clear_error(&error);
+    g_unlink(rotated);
+
+    g_autoptr(ErProject) resized = color_project(TRUE);
+    place_color(resized, input, 0, 0, 1);
+    resized->width = COLOR_W + 16;
+    g_assert_null(er_media_new(resized, &error));
+    g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+    g_clear_error(&error);
+    resized->width = COLOR_W;
+    const ErExportOptions crop = {.format = ER_EXPORT_HEVC, .shape = ER_EXPORT_SQUARE};
+    g_autofree char *target = g_build_filename(dir, "unexpected crop.mp4", NULL);
+    g_assert_false(er_media_export_with_options(resized, target, &crop, NULL, &error));
+    g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+    g_assert_nonnull(strstr(error->message, "取景"));
+    g_assert_false(g_file_test(target, G_FILE_TEST_EXISTS));
+    g_print("HDR limits confirmed: rotation, canvas mismatch and square reframe returned explicit errors.\n");
+}
+
+static int frame_stamp(GBytes *image)
+{
+    int value = 0;
+    for (int bit = 0; bit < 7; ++bit)
+        value |= (color_sample(image, 8 + bit * 16, 8, 0) >= 110) << bit;
+    return value;
+}
+
+static void verify_hlg_ramps(const char *ffmpeg, const char *hlg, const char *dir)
+{
+    g_autoptr(ErProject) p = color_project(TRUE);
+    g_autoptr(GError) error = NULL;
+    g_auto(GStrv) ids = g_new0(char *, 4);
+    for (int i = 0; i < 3; ++i)
+        ids[i] = g_strdup(place_color(p, hlg, i * 1.5, 0.4, 1.4)->id);
+    const double curve[] = {0.05, 0.32, 0.62, 0.92};
+    g_assert_true(er_project_reverse_clip(p, ids[0], &error));
+    g_assert_true(er_project_set_ramp(p, ids[1], 2, curve, 0.5, 1, &error));
+    g_assert_true(er_project_set_ramp(p, ids[2], 2, curve, 0.5, 1, &error));
+    g_assert_true(er_project_reverse_clip(p, ids[2], &error));
+    g_assert_no_error(error);
+    g_autoptr(ErMedia) media = er_media_new(p, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(media);
+    int sampled[3][5], expected[3][5];
+    int maximum = 0;
+    for (int i = 0; i < 3; ++i) {
+        const ErClip *clip = er_project_clip(p, ids[i]);
+        const ErAsset *asset = er_project_asset(p, clip->asset_id);
+        int start = (int)lround(clip->start * COLOR_FPS);
+        int length = (int)lround((clip->start + clip->duration) * COLOR_FPS) - start;
+        const int fractions[] = {7, 26, 78, 44, 61};
+        for (unsigned j = 0; j < G_N_ELEMENTS(fractions); ++j) {
+            int frame = start + length * fractions[j] / 100;
+            double source = er_clip_source_time(clip, (double)frame / COLOR_FPS);
+            if (clip->reversed)
+                source = asset->duration - source - 1e-8;
+            g_autoptr(GBytes) picture = color_picture(media, frame);
+            const int actual = frame_stamp(picture);
+            const int aim = (int)floor(source * COLOR_FPS + 1e-7);
+            g_print("HLG retime %d: timeline %d -> source %d (clock %d).\n", i, frame, actual, aim);
+            maximum = MAX(maximum, ABS(actual - aim));
+            sampled[i][j] = frame;
+            expected[i][j] = actual;
+        }
+    }
+    g_assert_cmpint(maximum, <=, 1);
+    g_autofree char *output = g_build_filename(dir, "HDR ramps reverse.mp4", NULL);
+    g_autofree char *pcm = g_build_filename(dir, "HDR ramps.f32", NULL);
+    if (export_hdr_checked(p, output)) {
+        g_autoptr(ErProject) reimport = color_project(TRUE);
+        place_color(reimport, output, 0, 0, er_project_duration(p));
+        g_autoptr(ErMedia) decoded = er_media_new(reimport, &error);
+        g_assert_no_error(error);
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 5; ++j) {
+                g_autoptr(GBytes) picture = color_picture(decoded, sampled[i][j]);
+                g_assert_cmpint(frame_stamp(picture), ==, expected[i][j]);
+            }
+        gsize length;
+        g_autofree const guint8 *samples = decoded_file(ffmpeg, output, "audio", pcm, &length);
+        for (int clip = 0; clip < 3; ++clip) {
+            double a = 0, b = 0;
+            const ErClip *retimed = er_project_clip(p, ids[clip]);
+            int start = (int)lround((retimed->start + 0.10) * 48000);
+            g_assert_cmpuint(length, >=, 4 * (start + 9600));
+            for (int i = start; i < start + 9600; ++i) {
+                union { guint32 bits; float sample; } value = {.bits = AV_RL32(samples + 4 * i)};
+                a += sin(2 * G_PI * 440 * i / 48000) * value.sample;
+                b += cos(2 * G_PI * 440 * i / 48000) * value.sample;
+            }
+            double amplitude = hypot(a, b) * 2 / 9600;
+            g_assert_cmpfloat(amplitude, >, 0.025);
+            g_print("HLG retime %d decoded 440 Hz audio at amplitude %.4f.\n", clip, amplitude);
+        }
+        g_print("HLG retime exported all 15 frame IDs.\n");
+        g_unlink(output);
+    }
+}
+
+static void verify_color_timeline(const char *ffmpeg, const char *dir, gboolean nvenc)
 {
     g_autoptr(GError) error = NULL;
     g_autofree char *sdr = g_build_filename(dir, "长 GOP SDR.mov", NULL);
@@ -498,11 +798,18 @@ static void verify_color_timeline(const char *ffmpeg, const char *dir)
     g_autofree char *caption_out = g_build_filename(dir, "Rec709-subtitle.mp4", NULL);
     g_autofree char *hlg_out = g_build_filename(dir, "Main10.mp4", NULL);
     g_autofree char *raw = g_build_filename(dir, "main10.raw", NULL);
+    const char *hdr_encoder = nvenc ? "hevc_nvenc" : "ffv1";
     make_timeline_fixture(ffmpeg, sdr, "yuv420p", "if(lt(X,64),235,68+N)",
                           "if(lt(X,96),128,101)", "if(lt(X,96),128,174)", "bt709", "mpeg4");
-    make_timeline_fixture(ffmpeg, hlg, "yuv420p10le", "665+floor(X/2)+mod(N,12)", "512", "512", "arib-std-b67", "ffv1");
+    make_timeline_fixture(ffmpeg, hlg, "yuv420p10le",
+        "if(lt(Y,20),if(mod(floor(N/pow(2,floor(X/16))),2),850,200),665+floor(X/2)+mod(N,12))",
+        "512", "512", "arib-std-b67", hdr_encoder);
     make_timeline_fixture(ffmpeg, pq, "yuv420p10le", "if(lt(X,64),65,if(lt(X,128),380,if(lt(X,192),572,753)))",
-                          "512", "512", "smpte2084", "ffv1");
+                          "512", "512", "smpte2084", hdr_encoder);
+    if (nvenc) {
+        validate_nvenc_gop(hlg, AVCOL_TRC_ARIB_STD_B67);
+        validate_nvenc_gop(pq, AVCOL_TRC_SMPTE2084);
+    }
     make_timeline_fixture(ffmpeg, prores, "yuv422p10le", "if(lt(X,64),196,if(lt(X,128),492,if(lt(X,192),672,469)))",
                           "if(lt(X,96),512,444)", "if(lt(X,96),512,566)", "unknown", "prores_ks");
     const char marker[] = "com.apple.rec2020.apple-log", marker2[] = "com.apple.apple-wide-gamut.apple-log";
@@ -582,15 +889,10 @@ static void verify_color_timeline(const char *ffmpeg, const char *dir)
         g_assert_cmpfloat(x_difference, <, 3.5);
         g_assert_cmpfloat(y_difference, <, 2.0);
         g_assert_cmpfloat(mean_error, <, 4.0);
-        project->hdr = TRUE;
-        g_assert_null(er_media_new(project, &error));
-        g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
-        g_clear_error(&error);
-        g_assert_true(er_project_remove_caption_track(project));
-        g_assert_null(er_media_new(project, &error));
-        g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
-        g_clear_error(&error);
     }
+    verify_hlg_layers(ffmpeg, files, srt, dir);
+    verify_hlg_ramps(ffmpeg, hlg, dir);
+    verify_hlg_geometry_limits(ffmpeg, sdr, dir);
     g_autoptr(ErProject) project = color_project(FALSE);
     place_color(project, invalid, 0, 0, 1);
     g_assert_null(er_media_new(project, &error));
@@ -612,12 +914,14 @@ static void verify_color_timeline(const char *ffmpeg, const char *dir)
 int main(int argc, char **argv)
 {
 #ifdef G_OS_WIN32
-    if (argc == 3 && g_str_equal(argv[2], "--timeline")) {
+    if ((argc == 3 || argc == 4) && g_str_equal(argv[2], "--timeline")) {
+        const gboolean nvenc = argc == 4 && g_str_equal(argv[3], "--nvenc");
+        g_assert_true(argc == 3 || nvenc);
         g_autoptr(GError) error = NULL;
         g_autofree char *directory = g_dir_make_tmp("editroom-timeline-color-XXXXXX", &error);
         g_assert_no_error(error);
         g_print("Color timeline fixtures: %s\n", directory);
-        verify_color_timeline(argv[1], directory);
+        verify_color_timeline(argv[1], directory, nvenc);
         g_rmdir(directory);
         return 0;
     }

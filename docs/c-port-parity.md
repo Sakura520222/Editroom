@@ -137,7 +137,8 @@
 - [ ] 用 Swift 自测的公开构造数据和可重新生成的素材复现 `CUBE FILES`、`FILM PRINT`、`LEVELS MIDTONES`、`GRADE LEVELS`、`GRADE PASTE`、`PROPERTIES`、`TITLE STYLE`、`EFFECTS`、`EFFECTS PIP`、`PLACEMENT`、`ZOOM`、`HDR`、`UPSCALE` 和 `SHAPES`。比较实际像素、透明度和色彩标签。
 - [x] Qt 序列设置可保存 HLG 工程。C 媒体链路支持有限范围 BT.2020 HLG 4:2:0、同画幅、正常速度、不带旋转或效果的素材硬切与多轨覆盖。预览映射到 SDR。固定 LGPL 发行构建从 Qt 界面实际导出了 4K HLG Main10。NVENC 和 AMF 均通过 258×146、30000/1001 fps 的精度和色彩标签检查，以及 AAC 混音、切点、取消测试。按所选分辨率和帧率探测编码器。模拟无设备和实测不受支持的小尺寸均返回错误并保留原目标。WAV 仍可导出。[HDR 导出回归测试](../tests/export_formats.c)
 - [x] Windows 同一时间线接受 Rec.709 SDR、HLG/PQ Rec.2020、带明确标记的 Apple Log 和 Log 2。共享媒体图完成原片定位、播放与导出。HLG 项目保留直通 HLG 的 10 位精度，将 SDR 参考白映射到 75% HLG，并将 PQ 转换到 HLG。SDR 工程对 HDR 输入作高光压缩，回读检查 BT.709 标签。长 GOP 切点、2× 恒速、SDR 色阶和字幕、Main10 码值以及不支持的配置保留目标文件由 [时间线色彩测试](../tests/source_frames.c) 覆盖。
-- [ ] 完成原生 HDR 预览、HDR 线性合成与字幕、高级变速和取景、其他色域及相机实拍、高分辨率 HDR 长 GOP 的实时性能。当前 HDR 画面接受同尺寸、方形像素、不旋转的完整视频帧，观看器使用 SDR 映射。
+- [x] Windows HLG 工程从 16 位 HLG RGBA 图层合成标题、字幕、纯色、调色和色阶。遮罩、色键、淡变与叠化由工程时间和透明度驱动，在 Rec.2020 线性光中混合，编码前打包为 10 位 HLG。全幅无效果 HLG 保留直通。NVENC Main10 长 GOP 夹具核对正向曲线、反向和反向曲线的帧序，并回读 AAC。
+- [ ] 完成原生 HDR 预览、HDR 片段变换与投影、冻结、取景、其他画幅与色域、相机实拍以及 4K HDR 实时性能。当前 HDR 视频需要与序列同尺寸、方形像素且无旋转，观看器使用 SDR 映射。
 - [ ] 复现 `TRANSITIONS`、`TRANSITIONS MANY`、`TRANSITION ROOM`、`TRANSITION SHORT HANDLES`、`AUDIO CROSSFADE`、`AUDIO SCRUB`、`METERS`、`LOUDNESS`、`VOICE ISOLATION`、`--enhance-check`。测量解码后样本的频率、峰值、响度、延迟和长文件漂移。
 - [x] 淡变已进入 C 版模型、`.room` 读写、MLT 渲染和时间线拖动：四种曲线与 Swift 逐帧增益一致（`tests/fades.c` 按导出采样验证），切分丢切口侧淡变、修剪收紧、联动组同改；时间线楔形和圆点拖动走现有动作与撤销。Swift 上游没有独立 FADES 自测，淡变随渲染冒烟与 `AUDIO CROSSFADE` 覆盖；检查器滑条与曲线选择仍待迁移。
 - [x] 纯色和多行标题支持选轨、切分、跨工程粘贴、保存重开及检查器设置。Pango/Cairo 与 MLT 预览和导出共用文字、字体、字重、大小、位置、颜色、透明度、描边和阴影。测试验证不同预览尺寸及实际 H.264 回读。字体缺失时使用 Sans，字体度量与阴影近似可能产生像素差异。

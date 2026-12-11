@@ -26,7 +26,7 @@
 
 预览、MCP `get_frame` 和导出共用 `csrc/media.c` 的 MLT 图：色键/蒙版后运行 grade，再运行 Hue/Saturation → Levels。调整预生成与 Swift 相同的 32³ LUT，帧上复用既有三线性插值；禁用或中性效果不挂载滤镜，alpha 保留。阴影使用调整后画面的 alpha，不将调整应用到下层画面。
 
-Windows 的 SDR 工程先把 HLG、PQ 和有明确标记的 Apple Log 归入 Rec.709，再使用原有色阶、调色和字幕链。HLG 工程支持混合色彩的 10 位硬切与正向恒速。已启用的调色、合成效果和字幕会返回不受支持的提示。真实 Swift/Core Image 像素对照仍待实测。
+Windows 的 SDR 工程先把 HLG、PQ 和有明确标记的 Apple Log 归入 Rec.709，再使用原有色阶、调色和字幕链。HLG 工程在 16 位 HLG RGBA 图层上应用调色和色阶，在 Rec.2020 线性光中合成字幕、标题、纯色、遮罩、色键、淡变和叠化。最终编码收取有限范围 BT.2020 HLG 10 位图像。片段变换、投影、冻结、不同画幅、旋转源及导出取景仍有明确限制。真实 Swift/Core Image 像素对照待实测。
 
 ## 回归入口
 
