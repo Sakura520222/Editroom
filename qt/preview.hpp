@@ -51,6 +51,7 @@ Q_SIGNALS:
     void frameReady(quint64 requestId, QImage image, double time, bool proxy, bool rendered);
     void renderedPreviewRejected(quint64 requestId);
     void playbackEnded(quint64 requestId, double time);
+    void playbackFailed(quint64 requestId, QString error);
 
 private:
     struct PlaybackWake;

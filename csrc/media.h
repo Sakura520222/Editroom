@@ -91,6 +91,7 @@ GBytes *er_media_playback_frame(ErMedia *media, double *seconds, int *width, int
                                 gboolean *finished);
 /* Absolute g_get_monotonic_time() units, or zero until the end is scheduled. */
 gint64 er_media_playback_deadline(ErMedia *media);
+gboolean er_media_color_failed(ErMedia *media);
 void er_media_stop(ErMedia *media);
 
 /* Encodes to a sibling temporary file before replacing the destination. */

@@ -206,6 +206,12 @@ void QtSourcePreview::startWorker()
             setPlaying(false);
         }
     });
+    connect(m_worker, &PreviewWorker::playbackFailed, this, [this](quint64 request, const QString &error) {
+        if (request == m_request && active()) {
+            setPlaying(false);
+            setStatus(error);
+        }
+    });
     if (!m_thread->isRunning())
         m_thread->start();
 }

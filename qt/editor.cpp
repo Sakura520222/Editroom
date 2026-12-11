@@ -247,6 +247,13 @@ void EditorController::startPreviewWorker()
             setStatus(tr("The rendered preview is no longer current."));
         }
     });
+    connect(m_previewWorker, &PreviewWorker::playbackFailed, this, [this](quint64 request, const QString &error) {
+        if (request == m_requestId) {
+            setPlaying(false);
+            setStatus(error);
+            Q_EMIT previewFailed(error);
+        }
+    });
     connect(m_previewWorker, &PreviewWorker::playbackEnded, this,
         [this](quint64 request, double seconds) {
             if (request == m_requestId) {

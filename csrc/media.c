@@ -50,6 +50,7 @@
 #include <libavutil/display.h>
 #include <libavutil/intreadwrite.h>
 #include <libavutil/opt.h>
+#include <libavutil/pixdesc.h>
 
 typedef struct {
     GBytes *pixels;
@@ -63,6 +64,9 @@ struct ErMedia {
     mlt_tractor tractor;
     GHashTable *building_proxy_paths;
     GHashTable *building_duck_knots;
+    GHashTable *building_colors;
+    GHashTable *color_profiles;
+    gint color_failed;
     mlt_position length, play_end;
     mlt_consumer player;
     gboolean hdr, uses_proxies;
@@ -329,6 +333,94 @@ static AVStream *best_stream(AVFormatContext *format, enum AVMediaType kind)
     return NULL;
 }
 
+#ifdef G_OS_WIN32
+typedef struct {
+    ErTimelineColor color;
+    int stream, width, height;
+    gboolean flat_geometry, native_hlg, convert;
+} TimelineSource;
+
+static const TimelineSource *timeline_source(GHashTable *sources, const ErAsset *asset, gboolean hlg,
+                                             GError **error)
+{
+    const TimelineSource *cached = g_hash_table_lookup(sources, asset->path);
+    if (cached)
+        return cached;
+    AVFormatContext *format = NULL;
+    int status = open_media(&format, asset->path);
+    if (status < 0) {
+        av_error(error, asset->path, status);
+        avformat_close_input(&format);
+        return NULL;
+    }
+    AVStream *video = best_stream(format, AVMEDIA_TYPE_VIDEO);
+    if (!video) {
+        avformat_close_input(&format);
+        g_set_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "没有可解码的视频轨道：%s", asset->name);
+        return NULL;
+    }
+    const AVCodecParameters *p = video->codecpar;
+    TimelineSource info = {.stream = video->index, .width = p->width, .height = p->height};
+    ErTimelineColor *color = &info.color;
+    int log_matrix, log_range;
+    color->log = er_source_log_profile(asset->path, format, video, &log_matrix, &log_range, NULL);
+    color->transfer = p->color_trc;
+    color->matrix = p->color_space;
+    color->primaries = p->color_primaries;
+    color->full = p->color_range == AVCOL_RANGE_JPEG ||
+        (p->color_range == AVCOL_RANGE_UNSPECIFIED && log_range == AVCOL_RANGE_JPEG);
+    gboolean hdr = color->transfer == AVCOL_TRC_ARIB_STD_B67 || color->transfer == AVCOL_TRC_SMPTE2084;
+    const AVPixFmtDescriptor *pixel = av_pix_fmt_desc_get(p->format);
+    gboolean enough_bits = pixel && pixel->nb_components >= 3 && pixel->comp[0].depth >= 10;
+    gboolean log = color->log == ER_LOG_APPLE || color->log == ER_LOG_APPLE_2;
+    if (color->matrix == AVCOL_SPC_UNSPECIFIED)
+        color->matrix = hdr ? AVCOL_SPC_BT2020_NCL : log ? log_matrix :
+                        p->height >= 720 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
+    if (color->primaries == AVCOL_PRI_UNSPECIFIED)
+        color->primaries = hdr || color->matrix == AVCOL_SPC_BT2020_NCL ? AVCOL_PRI_BT2020 : AVCOL_PRI_BT709;
+    info.native_hlg = color->transfer == AVCOL_TRC_ARIB_STD_B67 && p->format == AV_PIX_FMT_YUV420P10LE &&
+        p->color_range == AVCOL_RANGE_MPEG && p->color_primaries == AVCOL_PRI_BT2020 &&
+        p->color_space == AVCOL_SPC_BT2020_NCL;
+    info.convert = hlg ? !info.native_hlg : hdr || log ||
+        (color->primaries == AVCOL_PRI_BT2020 && color->transfer != AVCOL_TRC_UNSPECIFIED);
+    AVRational sar = video->sample_aspect_ratio.num > 0 ? video->sample_aspect_ratio : p->sample_aspect_ratio;
+    const AVPacketSideData *rotation = av_packet_side_data_get(
+        p->coded_side_data, p->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+    gboolean unrotated = !rotation || (rotation->size >= 9 * sizeof(int32_t) &&
+        fabs(av_display_rotation_get((const int32_t *)rotation->data)) < 1e-3);
+    info.flat_geometry = (sar.num <= 0 || sar.num == sar.den) && unrotated;
+    const char *reason = NULL;
+    if (p->codec_id == AV_CODEC_ID_PRORES_RAW)
+        reason = "暂不支持 ProRes RAW 时间线画面";
+    else if (color->log == ER_LOG_UNSUPPORTED || color->transfer == AVCOL_TRC_LOG ||
+             color->transfer == AVCOL_TRC_LOG_SQRT ||
+             (log && (!enough_bits || color->transfer != AVCOL_TRC_UNSPECIFIED ||
+                      color->matrix != AVCOL_SPC_BT2020_NCL || color->primaries != AVCOL_PRI_BT2020 ||
+                      (p->color_range != AVCOL_RANGE_UNSPECIFIED && log_range != AVCOL_RANGE_UNSPECIFIED &&
+                       (int)p->color_range != log_range))))
+        reason = "Log 素材的曲线、位深或色彩标记不受支持";
+    else if (hdr && (!enough_bits || color->primaries != AVCOL_PRI_BT2020 || color->matrix != AVCOL_SPC_BT2020_NCL))
+        reason = "HLG/PQ 素材需要 10 位以上的 BT.2020 非恒定亮度色彩";
+    else if (info.convert && ((pixel && (pixel->flags & AV_PIX_FMT_FLAG_ALPHA)) ||
+                              !(color->matrix == AVCOL_SPC_BT709 || color->matrix == AVCOL_SPC_BT2020_NCL ||
+                               color->matrix == AVCOL_SPC_SMPTE170M || color->matrix == AVCOL_SPC_BT470BG) ||
+                              !(color->primaries == AVCOL_PRI_BT709 || color->primaries == AVCOL_PRI_BT2020) ||
+                              (!hdr && !log && color->transfer != AVCOL_TRC_BT709 &&
+                               color->transfer != AVCOL_TRC_IEC61966_2_1 && color->transfer != AVCOL_TRC_GAMMA22 &&
+                               color->transfer != AVCOL_TRC_GAMMA28 && color->transfer != AVCOL_TRC_SMPTE170M &&
+                               !(color->transfer == AVCOL_TRC_UNSPECIFIED && color->primaries == AVCOL_PRI_BT709))))
+        reason = "视频的色域、矩阵或传递函数不受支持";
+    avformat_close_input(&format);
+    if (reason) {
+        g_set_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "%s：%s", reason, asset->name);
+        return NULL;
+    }
+    TimelineSource *result = g_new(TimelineSource, 1);
+    *result = info;
+    g_hash_table_insert(sources, (gpointer)asset->path, result);
+    return result;
+}
+#else
 static gboolean hlg_asset_matches(const ErProject *project, const ErAsset *asset, GError **error)
 {
     AVFormatContext *format = NULL;
@@ -359,8 +451,9 @@ static gboolean hlg_asset_matches(const ErProject *project, const ErAsset *asset
                     asset->name);
     return valid;
 }
+#endif
 
-static gboolean hlg_project_ready(const ErProject *project, GError **error)
+static gboolean hlg_project_ready(const ErProject *project, GHashTable *colors, GError **error)
 {
     if (!project->hdr)
         return TRUE;
@@ -381,7 +474,10 @@ static gboolean hlg_project_ready(const ErProject *project, GError **error)
             continue;
         const ErAsset *asset = er_project_asset(project, clip->asset_id);
         if (!asset || asset->kind != ER_MEDIA_VIDEO || clip->kind != ER_CLIP_MEDIA ||
-            clip->freeze || clip->reversed || clip->has_ramp || clip->speed != 1 ||
+            clip->freeze || clip->reversed || clip->has_ramp ||
+#ifndef G_OS_WIN32
+            clip->speed != 1 ||
+#endif
             clip->fade_in > 0 || clip->fade_out > 0 || clip->transition_in ||
             er_clip_transform_active(clip) || (clip->grade && !clip->grade->off) ||
             (clip->hue_saturation.present && clip->hue_saturation.on) || (clip->levels.present && clip->levels.on) ||
@@ -389,11 +485,25 @@ static gboolean hlg_project_ready(const ErProject *project, GError **error)
             (clip->chroma_key.present && clip->chroma_key.on) ||
             er_clip_effective_shadow(clip).present) {
             g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
-                                "HDR 画面当前仅支持无效果的原速全帧视频剪切。");
+                                "HDR 画面不支持反向、冻结、变速曲线或画面效果。");
             return FALSE;
         }
-        if (g_hash_table_add(checked, (gpointer)asset) && !hlg_asset_matches(project, asset, error))
-            return FALSE;
+        if (g_hash_table_add(checked, (gpointer)asset)) {
+#ifdef G_OS_WIN32
+            const TimelineSource *source = timeline_source(colors, asset, TRUE, error);
+            if (!source)
+                return FALSE;
+            if (!source->flat_geometry || source->width != project->width || source->height != project->height) {
+                g_set_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+                            "HDR 素材需要与序列同尺寸的方形像素视频，且不能旋转：%s", asset->name);
+                return FALSE;
+            }
+#else
+            (void)colors;
+            if (!hlg_asset_matches(project, asset, error))
+                return FALSE;
+#endif
+        }
     }
     return TRUE;
 }
@@ -559,15 +669,15 @@ static mlt_frame ramp_picture_metadata(mlt_filter filter, mlt_frame frame)
     return frame;
 }
 
-static mlt_producer ramp_producer(ErMedia *media, const ErAsset *asset, const ErTrack *track,
+static mlt_producer ramp_producer(mlt_profile profile, const ErAsset *asset, const ErTrack *track,
                                   const ErClip *clip, const char *resource, mlt_position frames)
 {
-    mlt_producer source = mlt_factory_producer(media->profile, "loader-nogl", resource);
+    mlt_producer source = mlt_factory_producer(profile, "loader-nogl", resource);
     if (!source)
         return NULL;
     mlt_properties_set_int(MLT_PRODUCER_PROPERTIES(source),
                            track->kind == ER_VIDEO ? "audio_index" : "video_index", -1);
-    mlt_chain chain = mlt_chain_init(media->profile);
+    mlt_chain chain = mlt_chain_init(profile);
     mlt_link timeremap = mlt_factory_link("timeremap", NULL);
     if (!chain || !timeremap) {
         mlt_producer_close(source);
@@ -576,7 +686,7 @@ static mlt_producer ramp_producer(ErMedia *media, const ErAsset *asset, const Er
         return NULL;
     }
 
-    double fps = mlt_profile_fps(media->profile);
+    double fps = mlt_profile_fps(profile);
     double source_fps = asset->fps > 0 ? asset->fps : fps;
     ErClip clock = *clip;
     /* The reverse link reads the forward interval beginning at the mapped
@@ -597,7 +707,7 @@ static mlt_producer ramp_producer(ErMedia *media, const ErAsset *asset, const Er
     mlt_properties_set_lcnumeric(properties, "C");
     mlt_properties_set(properties, "time_map", map->str);
     if (track->kind == ER_AUDIO) {
-        mlt_filter pitch = mlt_factory_filter(media->profile, "rbpitch", NULL);
+        mlt_filter pitch = mlt_factory_filter(profile, "rbpitch", NULL);
         if (pitch) {
             mlt_properties_set_int(properties, "pitch", 1);
             mlt_filter_close(pitch);
@@ -632,7 +742,7 @@ static mlt_producer ramp_producer(ErMedia *media, const ErAsset *asset, const Er
     return MLT_CHAIN_PRODUCER(chain);
 }
 
-static mlt_producer scalar_file_producer(ErMedia *media, const ErAsset *asset, const ErTrack *track,
+static mlt_producer scalar_file_producer(mlt_profile profile, const ErAsset *asset, gboolean raw,
                                          const ErClip *clip, const char *resource)
 {
     if (asset->kind != ER_MEDIA_IMAGE && (clip->speed != 1 || clip->reversed)) {
@@ -641,11 +751,29 @@ static mlt_producer scalar_file_producer(ErMedia *media, const ErAsset *asset, c
         double rate = clip->reversed ? -clip->speed : clip->speed;
         /* MLT parses the rate in this runtime resource string with atof. */
         g_autofree char *warped = g_strdup_printf("%.17g:%s", rate, resource);
-        return mlt_factory_producer(media->profile, "timewarp", warped);
+        return mlt_factory_producer(profile, "timewarp", warped);
     }
-    const char *loader = media->hdr && track->kind == ER_VIDEO ? "abnormal" : "loader-nogl";
-    return mlt_factory_producer(media->profile, loader, resource);
+    return mlt_factory_producer(profile, raw ? "abnormal" : "loader-nogl", resource);
 }
+
+#ifdef G_OS_WIN32
+static mlt_profile decode_profile(ErMedia *media, enum AVColorSpace matrix)
+{
+    int space = matrix == AVCOL_SPC_BT2020_NCL ? mlt_colorspace_bt2020_ncl :
+                matrix == AVCOL_SPC_BT709 ? mlt_colorspace_bt709 : mlt_colorspace_bt601;
+    if (space == media->profile->colorspace)
+        return media->profile;
+    mlt_profile profile = g_hash_table_lookup(media->color_profiles, GINT_TO_POINTER(space));
+    if (!profile) {
+        profile = mlt_profile_clone(media->profile);
+        if (profile) {
+            profile->colorspace = space;
+            g_hash_table_insert(media->color_profiles, GINT_TO_POINTER(space), profile);
+        }
+    }
+    return profile;
+}
+#endif
 
 static mlt_producer file_producer(ErMedia *media, const ErAsset *asset, const ErTrack *track,
                                   const ErClip *clip,
@@ -656,12 +784,27 @@ static mlt_producer file_producer(ErMedia *media, const ErAsset *asset, const Er
                     asset && asset->path ? asset->path : "未知素材");
         return NULL;
     }
-    if (media->building_proxy_paths && track->kind == ER_VIDEO && asset->kind == ER_MEDIA_VIDEO &&
+    mlt_profile profile = media->profile;
+    gboolean convert = FALSE;
+#ifdef G_OS_WIN32
+    const TimelineSource *color_source = NULL;
+    if (track->kind == ER_VIDEO && asset->kind == ER_MEDIA_VIDEO) {
+        color_source = timeline_source(media->building_colors, asset, media->hdr, error);
+        if (!color_source)
+            return NULL;
+        convert = color_source->convert;
+        if (convert && !(profile = decode_profile(media, color_source->color.matrix))) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "无法创建源视频色彩配置。");
+            return NULL;
+        }
+    }
+#endif
+    if (!convert && media->building_proxy_paths && track->kind == ER_VIDEO && asset->kind == ER_MEDIA_VIDEO &&
         clip->speed > 0 && !clip->freeze && !clip->reversed && !clip->has_ramp) {
         const char *proxy_path = g_hash_table_lookup(media->building_proxy_paths, asset->id);
         if (proxy_path && g_file_test(proxy_path, G_FILE_TEST_IS_REGULAR)) {
             g_autofree char *proxy = g_strconcat("avformat:", proxy_path, NULL);
-            mlt_producer producer = scalar_file_producer(media, asset, track, clip, proxy);
+            mlt_producer producer = scalar_file_producer(profile, asset, FALSE, clip, proxy);
             if (producer) {
                 media->uses_proxies = TRUE;
                 return producer;
@@ -675,7 +818,7 @@ static mlt_producer file_producer(ErMedia *media, const ErAsset *asset, const Er
         return er_audio_retime_producer(media->profile, resource, asset->duration, clip, frames, error);
     mlt_producer producer;
     if (clip->freeze) {
-        producer = mlt_factory_producer(media->profile, "hold", resource);
+        producer = mlt_factory_producer(profile, "hold", resource);
         if (producer) {
             mlt_properties properties = MLT_PRODUCER_PROPERTIES(producer);
             mlt_properties_set_position(properties, "frame",
@@ -685,10 +828,20 @@ static mlt_producer file_producer(ErMedia *media, const ErAsset *asset, const Er
             mlt_producer_set_in_and_out(producer, 0, frames - 1);
         }
     } else if (clip->has_ramp) {
-        producer = ramp_producer(media, asset, track, clip, resource, frames);
+        producer = ramp_producer(profile, asset, track, clip, resource, frames);
     } else {
-        producer = scalar_file_producer(media, asset, track, clip, resource);
+        producer = scalar_file_producer(profile, asset, media->hdr && track->kind == ER_VIDEO, clip, resource);
     }
+#ifdef G_OS_WIN32
+    if (producer && color_source && (convert || media->hdr))
+        mlt_properties_set_int(MLT_PRODUCER_PROPERTIES(producer), "video_index", color_source->stream);
+    if (producer && convert &&
+        !er_timeline_color_attach(producer, &color_source->color, media->hdr, &media->color_failed)) {
+        mlt_producer_close(producer);
+        g_set_error(error, G_IO_ERROR, G_IO_ERROR_FAILED, "无法建立视频色彩转换：%s", asset->name);
+        return NULL;
+    }
+#endif
     if (!producer)
         g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "MLT 无法读取素材：%s", asset->path);
     return producer;
@@ -1111,7 +1264,8 @@ static ErMedia *media_new(const ErProject *project, gboolean captions,
         g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_INVAL, "项目画幅或时长超出媒体引擎的范围。");
         return NULL;
     }
-    if (!hlg_project_ready(project, error) || !ensure_mlt(error))
+    g_autoptr(GHashTable) colors = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, g_free);
+    if (!hlg_project_ready(project, colors, error) || !ensure_mlt(error))
         return NULL;
     g_autoptr(GHashTable) duck_knots = mode == MEDIA_VIDEO_ONLY ? NULL :
         er_audio_duck_prepare(project, cancellable);
@@ -1122,6 +1276,8 @@ static ErMedia *media_new(const ErProject *project, gboolean captions,
     media->hdr = project->hdr;
     media->building_proxy_paths = project->hdr ? NULL : proxy_paths;
     media->building_duck_knots = duck_knots;
+    media->building_colors = colors;
+    media->color_profiles = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)mlt_profile_close);
     g_mutex_init(&media->frame_lock);
     g_mutex_lock(&factory_lock);
     gboolean built = build_graph(media, project, mode, error) &&
@@ -1129,6 +1285,7 @@ static ErMedia *media_new(const ErProject *project, gboolean captions,
     g_mutex_unlock(&factory_lock);
     media->building_proxy_paths = NULL;
     media->building_duck_knots = NULL;
+    media->building_colors = NULL;
     if (!built) {
         er_media_free(media);
         return NULL;
@@ -1237,6 +1394,7 @@ void er_media_free(ErMedia *media)
     er_media_stop(media);
     if (media->tractor)
         mlt_tractor_close(media->tractor);
+    g_clear_pointer(&media->color_profiles, g_hash_table_unref);
     if (media->profile)
         mlt_profile_close(media->profile);
     g_mutex_clear(&media->frame_lock);
@@ -1277,6 +1435,7 @@ static GBytes *seek_image(ErMedia *media, double seconds, int *width, int *heigh
         return NULL;
     }
     mlt_producer producer = MLT_TRACTOR_PRODUCER(media->tractor);
+    g_atomic_int_set(&media->color_failed, FALSE);
     mlt_producer_seek(producer, seek_position(media, seconds));
     mlt_frame frame = NULL;
     int result = mlt_service_get_frame(MLT_TRACTOR_SERVICE(media->tractor), &frame, 0);
@@ -1290,7 +1449,10 @@ static GBytes *seek_image(ErMedia *media, double seconds, int *width, int *heigh
     }
     if (frame)
         mlt_frame_close(frame);
-    if (!image)
+    if (g_atomic_int_get(&media->color_failed)) {
+        g_clear_pointer(&image, g_bytes_unref);
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "无法转换当前帧的视频色彩。");
+    } else if (!image)
         g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "MLT 无法解码预览帧。");
     return image;
 }
@@ -1379,7 +1541,8 @@ static void playback_show(mlt_properties properties, void *context, mlt_event_da
         }
     }
     gboolean frame_ready = image != NULL;
-    ErMediaPlaybackNotify notify = frame_ready || previous_deadline != media->eof_at ? media->playback_notify : NULL;
+    ErMediaPlaybackNotify notify = frame_ready || previous_deadline != media->eof_at ||
+        g_atomic_int_get(&media->color_failed) ? media->playback_notify : NULL;
     gpointer user_data = media->playback_notify_data;
     g_mutex_unlock(&media->frame_lock);
 
@@ -1395,6 +1558,7 @@ gboolean er_media_play_to_monitor(ErMedia *media, double seconds, double end, in
         return FALSE;
     }
     er_media_stop(media);
+    g_atomic_int_set(&media->color_failed, FALSE);
     preview_size(media, max_width, max_height, &media->play_width, &media->play_height);
     /* Consumer dimensions modify its MLT profile. Affine rectangles and the
      * source graph still need the full sequence dimensions. */
@@ -1481,6 +1645,11 @@ gint64 er_media_playback_deadline(ErMedia *media)
     gint64 deadline = media->eof_at;
     g_mutex_unlock(&media->frame_lock);
     return deadline;
+}
+
+gboolean er_media_color_failed(ErMedia *media)
+{
+    return g_atomic_int_get(&media->color_failed);
 }
 
 void er_media_stop(ErMedia *media)
@@ -1982,13 +2151,25 @@ static void configure_export(mlt_properties properties, mlt_profile output, cons
         const gboolean videotoolbox = g_str_has_suffix(video_encoder, "_videotoolbox");
         double fps = mlt_profile_fps(output);
         mlt_properties_set(properties, "vcodec", video_encoder);
+#ifdef G_OS_WIN32
+        mlt_properties_set(properties, "movflags", "+faststart+write_colr");
+#else
         mlt_properties_set(properties, "movflags", "+faststart");
+#endif
         mlt_properties_set_int(properties, "g", (int)lround(2 * fps));
         mlt_properties_set_int(properties, "ab", web ? 160000 : 256000);
         if (hevc)
             mlt_properties_set(properties, "vtag", "hvc1");
         if (videotoolbox)
             mlt_properties_set_int(properties, "vb", export_video_bitrate(output, web, hevc));
+#ifdef G_OS_WIN32
+        if (!hdr) {
+            mlt_properties_set_int(properties, "colorspace", mlt_colorspace_bt709);
+            mlt_properties_set(properties, "color_trc", "bt709");
+            mlt_properties_set(properties, "color_primaries", "bt709");
+            mlt_properties_set(properties, "color_range", "tv");
+        }
+#endif
         if (hdr) {
             gboolean software = g_str_equal(video_encoder, "libx265");
             mlt_properties_set(properties, "pix_fmt", software ? "yuv420p10le" : "p010le");
@@ -2388,7 +2569,7 @@ gboolean er_media_export_with_progress(const ErProject *project, const char *pat
             g_atomic_int_set(&failed, TRUE);
         } else {
             mlt_position last_progress = -1;
-            while (!g_atomic_int_get(&failed) && !mlt_consumer_is_stopped(consumer) &&
+            while (!g_atomic_int_get(&failed) && !er_media_color_failed(media) && !mlt_consumer_is_stopped(consumer) &&
                    !g_cancellable_is_cancelled(cancellable)) {
                 if (progress) {
                     const mlt_position position = mlt_consumer_position(consumer);
@@ -2406,7 +2587,7 @@ gboolean er_media_export_with_progress(const ErProject *project, const char *pat
     if (crop && output_profile)
         mlt_profile_close(output_profile);
 
-    gboolean complete = have_consumer && !g_atomic_int_get(&failed) &&
+    gboolean complete = have_consumer && !g_atomic_int_get(&failed) && !er_media_color_failed(media) &&
                         !g_cancellable_is_cancelled(cancellable) &&
                         validate_export(media, temp, kind, include_audio, &encoded, cancellable);
     g_autofree char *remuxed = NULL;
@@ -2426,6 +2607,8 @@ gboolean er_media_export_with_progress(const ErProject *project, const char *pat
     if (!g_cancellable_set_error_if_cancelled(cancellable, error)) {
         if (remux_error) {
             g_propagate_error(error, g_steal_pointer(&remux_error));
+        } else if (er_media_color_failed(media)) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "无法转换导出帧的视频色彩。");
         } else if (!complete) {
             g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "编码未完整结束（%s）。",
                         video_encoder ? video_encoder : audio_encoder);

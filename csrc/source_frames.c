@@ -12,10 +12,6 @@
 #include <math.h>
 #include <string.h>
 
-typedef enum {
-    LOG_NONE, LOG_APPLE, LOG_APPLE_2, LOG_UNSUPPORTED,
-} LogProfile;
-
 typedef struct {
     const char *path;
     GCancellable *cancel;
@@ -26,13 +22,13 @@ typedef struct {
     AVPacket *packet;
     AVFrame *frame, *last;
     double origin, time;
-    LogProfile log_profile;
+    ErLogProfile log_profile;
     enum AVColorSpace log_matrix;
     enum AVColorRange log_range;
     gboolean draining, eof;
 } FrameReader;
 
-static LogProfile source_log_profile(FrameReader *reader);
+static ErLogProfile source_log_profile(FrameReader *reader);
 
 static int interrupted(void *data)
 {
@@ -76,7 +72,7 @@ static int reader_open(FrameReader *reader)
 {
     reader->time = -1;
     reader->stream = NULL;
-    reader->log_profile = LOG_NONE;
+    reader->log_profile = ER_LOG_NONE;
     reader->log_matrix = AVCOL_SPC_UNSPECIFIED;
     reader->log_range = AVCOL_RANGE_UNSPECIFIED;
     reader->draining = reader->eof = FALSE;
@@ -115,7 +111,7 @@ static int reader_open(FrameReader *reader)
     if (stream->codecpar->codec_id == AV_CODEC_ID_PRORES_RAW)
         return AVERROR(ENOSYS);
     reader->log_profile = source_log_profile(reader);
-    if (reader->log_profile == LOG_UNSUPPORTED)
+    if (reader->log_profile == ER_LOG_UNSUPPORTED)
         return AVERROR(ENOSYS);
     reader->origin = reader->input->start_time != AV_NOPTS_VALUE
         ? reader->input->start_time / (double)AV_TIME_BASE
@@ -173,15 +169,15 @@ static gboolean movie_child(AVIOContext *io, int64_t at, int64_t end, uint32_t k
     return FALSE;
 }
 
-static LogProfile log_identifier(const void *data, size_t size)
+static ErLogProfile log_identifier(const void *data, size_t size)
 {
     const char apple_log[] = "com.apple.rec2020.apple-log";
     const char apple_log_2[] = "com.apple.apple-wide-gamut.apple-log";
     if (size == sizeof apple_log - 1 && !memcmp(data, apple_log, size))
-        return LOG_APPLE;
+        return ER_LOG_APPLE;
     if (size == sizeof apple_log_2 - 1 && !memcmp(data, apple_log_2, size))
-        return LOG_APPLE_2;
-    return LOG_UNSUPPORTED;
+        return ER_LOG_APPLE_2;
+    return ER_LOG_UNSUPPORTED;
 }
 
 static gboolean movie_log_color(AVIOContext *io, MovieAtom entry, FrameReader *reader)
@@ -212,32 +208,32 @@ static gboolean movie_log_color(AVIOContext *io, MovieAtom entry, FrameReader *r
     return TRUE;
 }
 
-static LogProfile movie_track_log(AVIOContext *io, MovieAtom track, FrameReader *reader)
+static ErLogProfile movie_track_log(AVIOContext *io, MovieAtom track, FrameReader *reader)
 {
     MovieAtom header, descriptions;
     if (!movie_child(io, track.body, track.end, MKBETAG('t','k','h','d'), &header))
-        return LOG_NONE;
+        return ER_LOG_NONE;
     if (avio_seek(io, header.body, SEEK_SET) < 0 || header.end - header.body < 20)
-        return LOG_NONE;
+        return ER_LOG_NONE;
     int64_t id_at = header.body + (avio_r8(io) == 1 ? 20 : 12);
     if (id_at > header.end - 4 || avio_seek(io, id_at, SEEK_SET) < 0 ||
         avio_rb32(io) != (uint32_t)reader->stream->id)
-        return LOG_NONE;
+        return ER_LOG_NONE;
     MovieAtom box = track;
     const uint32_t path[] = {MKBETAG('m','d','i','a'), MKBETAG('m','i','n','f'),
                              MKBETAG('s','t','b','l'), MKBETAG('s','t','s','d')};
     for (unsigned i = 0; i < G_N_ELEMENTS(path); i++) {
         if (!movie_child(io, box.body, box.end, path[i], &box))
-            return LOG_NONE;
+            return ER_LOG_NONE;
     }
     descriptions = box;
     if (descriptions.end - descriptions.body < 8 ||
         avio_seek(io, descriptions.body + 4, SEEK_SET) < 0)
-        return LOG_NONE;
+        return ER_LOG_NONE;
     uint32_t count = avio_rb32(io);
     int64_t at = descriptions.body + 8; /* FullBox version/flags and entry count. */
     MovieAtom entry;
-    LogProfile profile = LOG_NONE;
+    ErLogProfile profile = ER_LOG_NONE;
     while (movie_atom(io, at, descriptions.end, &entry)) {
         MovieAtom tag;
         if (entry.end - entry.body >= 78 &&
@@ -251,7 +247,7 @@ static LogProfile movie_track_log(AVIOContext *io, MovieAtom track, FrameReader 
                 avio_seek(io, tag.body, SEEK_SET) < 0 || avio_read(io, data, (int)size) != size ||
                 movie_child(io, tag.end, entry.end, MKBETAG('l','o','g','s'), &duplicate) ||
                 !movie_log_color(io, entry, reader))
-                return LOG_UNSUPPORTED;
+                return ER_LOG_UNSUPPORTED;
             profile = log_identifier(data, (size_t)size);
         }
         at = entry.end;
@@ -259,22 +255,22 @@ static LogProfile movie_track_log(AVIOContext *io, MovieAtom track, FrameReader 
     return profile;
 }
 
-static LogProfile movie_log_profile(FrameReader *reader)
+static ErLogProfile movie_log_profile(FrameReader *reader)
 {
     if (!g_str_has_prefix(reader->input->iformat->name, "mov,"))
-        return LOG_NONE;
+        return ER_LOG_NONE;
     AVIOContext *io = NULL;
     AVIOInterruptCB interrupt = {interrupted, reader->cancel};
     if (avio_open2(&io, reader->path, AVIO_FLAG_READ, &interrupt, NULL) < 0)
-        return LOG_NONE;
-    LogProfile log = LOG_NONE;
+        return ER_LOG_NONE;
+    ErLogProfile log = ER_LOG_NONE;
     MovieAtom movie, track;
     if (movie_child(io, 0, avio_size(io), MKBETAG('m','o','o','v'), &movie)) {
         int64_t at = movie.body;
         while (!interrupted(reader->cancel) &&
                movie_child(io, at, movie.end, MKBETAG('t','r','a','k'), &track)) {
             log = movie_track_log(io, track, reader);
-            if (log != LOG_NONE)
+            if (log != ER_LOG_NONE)
                 break;
             at = track.end;
         }
@@ -283,7 +279,7 @@ static LogProfile movie_log_profile(FrameReader *reader)
     return log;
 }
 
-static gboolean metadata_disagrees_with_log(const AVDictionary *metadata, LogProfile profile)
+static gboolean metadata_disagrees_with_log(const AVDictionary *metadata, ErLogProfile profile)
 {
     const AVDictionaryEntry *entry = NULL;
     while ((entry = av_dict_iterate(metadata, entry))) {
@@ -292,20 +288,31 @@ static gboolean metadata_disagrees_with_log(const AVDictionary *metadata, LogPro
             continue;
         g_autofree char *value = g_ascii_strdown(entry->value, -1);
         if (strstr(value, "apple-log") || strstr(value, "apple log")) {
-            LogProfile reported = log_identifier(entry->value, strlen(entry->value));
-            if (reported == LOG_UNSUPPORTED || reported != profile)
+            ErLogProfile reported = log_identifier(entry->value, strlen(entry->value));
+            if (reported == ER_LOG_UNSUPPORTED || reported != profile)
                 return TRUE;
         }
     }
     return FALSE;
 }
 
-static LogProfile source_log_profile(FrameReader *reader)
+static ErLogProfile source_log_profile(FrameReader *reader)
 {
-    LogProfile profile = movie_log_profile(reader);
+    ErLogProfile profile = movie_log_profile(reader);
     if (metadata_disagrees_with_log(reader->input->metadata, profile) ||
         metadata_disagrees_with_log(reader->stream->metadata, profile))
-        return LOG_UNSUPPORTED;
+        return ER_LOG_UNSUPPORTED;
+    return profile;
+}
+
+ErLogProfile er_source_log_profile(const char *path, AVFormatContext *format, AVStream *stream,
+                                   int *matrix, int *range, GCancellable *cancellable)
+{
+    FrameReader reader = {.path = path, .cancel = cancellable, .input = format, .stream = stream,
+                          .log_matrix = AVCOL_SPC_UNSPECIFIED, .log_range = AVCOL_RANGE_UNSPECIFIED};
+    ErLogProfile profile = source_log_profile(&reader);
+    *matrix = reader.log_matrix;
+    *range = reader.log_range;
     return profile;
 }
 
@@ -513,8 +520,7 @@ static guint8 rec709_byte(double linear)
     return (guint8)lround(encoded * 255);
 }
 
-static int scale_log(const AVFrame *input, AVFrame *output, int width, int height,
-                     LogProfile profile, GCancellable *cancel)
+void er_apple_log_rgb709(ErLogProfile profile, const double encoded[3], double linear[3])
 {
     /* D65 matrices derived from the primaries used by SourceColor.swift. */
     static const double log_to_709[][3][3] = {
@@ -525,7 +531,21 @@ static int scale_log(const AVFrame *input, AVFrame *output, int width, int heigh
          {-0.12501075,  1.31466237, -0.18965162},
          {-0.04362433, -0.19121437,  1.23483871}},
     };
-    const double (*matrix)[3] = log_to_709[profile == LOG_APPLE_2];
+    const double (*matrix)[3] = log_to_709[profile == ER_LOG_APPLE_2];
+    double scene[3];
+    for (unsigned c = 0; c < 3; c++)
+        scene[c] = apple_log_inverse(CLAMP(encoded[c], 0, 1));
+    for (unsigned c = 0; c < 3; c++)
+        linear[c] = MAX(0, matrix[c][0] * scene[0] + matrix[c][1] * scene[1] + matrix[c][2] * scene[2]);
+    double peak = MAX(linear[0], MAX(linear[1], linear[2]));
+    double rolloff = peak > 0.9 ? (0.9 + 0.1 * (1 - exp(-(peak - 0.9) / 0.1))) / peak : 1;
+    for (unsigned c = 0; c < 3; c++)
+        linear[c] *= rolloff;
+}
+
+static int scale_log(const AVFrame *input, AVFrame *output, int width, int height,
+                     ErLogProfile profile, GCancellable *cancel)
+{
     AVFrame *encoded = av_frame_alloc();
     if (!encoded)
         return AVERROR(ENOMEM);
@@ -546,13 +566,10 @@ static int scale_log(const AVFrame *input, AVFrame *output, int width, int heigh
         for (int x = 0; x < width; x++, from += 8, to += 4) {
             double source[3], rgb[3];
             for (unsigned c = 0; c < 3; c++)
-                source[c] = apple_log_inverse(AV_RL16(from + c * 2) / 65535.0);
+                source[c] = AV_RL16(from + c * 2) / 65535.0;
+            er_apple_log_rgb709(profile, source, rgb);
             for (unsigned c = 0; c < 3; c++)
-                rgb[c] = MAX(0, matrix[c][0] * source[0] + matrix[c][1] * source[1] + matrix[c][2] * source[2]);
-            double peak = MAX(rgb[0], MAX(rgb[1], rgb[2]));
-            double rolloff = peak > 0.9 ? (0.9 + 0.1 * (1 - exp(-(peak - 0.9) / 0.1))) / peak : 1;
-            for (unsigned c = 0; c < 3; c++)
-                to[c] = rec709_byte(rgb[c] * rolloff);
+                to[c] = rec709_byte(rgb[c]);
             to[3] = (AV_RL16(from + 6) + 128) / 257;
         }
     }
@@ -627,9 +644,9 @@ static int convert_frame(const FrameReader *reader, int max_side, ErSourceFrame 
     double fit = MIN(1, max_side / MAX(display_w, display_h));
     int width = MAX(1, (int)lround(display_w * fit));
     int height = MAX(1, (int)lround(display_h * fit));
-    LogProfile profile = reader->log_profile;
+    ErLogProfile profile = reader->log_profile;
     if (metadata_disagrees_with_log(input->metadata, profile) ||
-        (profile != LOG_NONE && !log_picture_supported(reader, format)))
+        (profile != ER_LOG_NONE && !log_picture_supported(reader, format)))
         return AVERROR(ENOSYS);
     if (input->color_trc == AVCOL_TRC_UNSPECIFIED)
         input->color_trc = codec->color_trc;
@@ -639,14 +656,14 @@ static int convert_frame(const FrameReader *reader, int max_side, ErSourceFrame 
     gboolean rgb = (format->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_PAL)) != 0;
     if (input->colorspace == AVCOL_SPC_UNSPECIFIED)
         input->colorspace = codec->color_space;
-    if (input->colorspace == AVCOL_SPC_UNSPECIFIED && profile != LOG_NONE)
+    if (input->colorspace == AVCOL_SPC_UNSPECIFIED && profile != ER_LOG_NONE)
         input->colorspace = reader->log_matrix;
     if (input->colorspace == AVCOL_SPC_UNSPECIFIED)
         input->colorspace = rgb ? AVCOL_SPC_RGB : hdr ? AVCOL_SPC_BT2020_NCL :
                             input->height >= 720 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
     if (input->color_range == AVCOL_RANGE_UNSPECIFIED)
         input->color_range = codec->color_range;
-    if (input->color_range == AVCOL_RANGE_UNSPECIFIED && profile != LOG_NONE)
+    if (input->color_range == AVCOL_RANGE_UNSPECIFIED && profile != ER_LOG_NONE)
         input->color_range = reader->log_range;
     if (input->color_range == AVCOL_RANGE_UNSPECIFIED)
         input->color_range = rgb || g_str_has_prefix(format->name, "yuvj") ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
@@ -657,13 +674,13 @@ static int convert_frame(const FrameReader *reader, int max_side, ErSourceFrame 
                                 input->colorspace == AVCOL_SPC_BT2020_CL ? AVCOL_PRI_BT2020 : AVCOL_PRI_BT709;
     gboolean wide = input->color_primaries == AVCOL_PRI_BT2020 ||
                     input->color_primaries == AVCOL_PRI_SMPTE432;
-    if (profile == LOG_NONE && wide && input->color_trc == AVCOL_TRC_UNSPECIFIED)
+    if (profile == ER_LOG_NONE && wide && input->color_trc == AVCOL_TRC_UNSPECIFIED)
         return AVERROR(ENOSYS);
     AVFrame *scaled = av_frame_alloc();
     if (!scaled)
         return AVERROR(ENOMEM);
     int status;
-    if (profile != LOG_NONE)
+    if (profile != ER_LOG_NONE)
         status = scale_log(input, scaled, width, height, profile, reader->cancel);
     else if (hdr || wide)
         status = scale_color(input, scaled, width, height, hdr);
@@ -734,7 +751,7 @@ GPtrArray *er_source_frames_read(const char *local_path, const double *times, gu
     FrameReader reader = {.path = local_path, .cancel = cancellable};
     const char *detail = "Could not open the source for frame sampling";
     int status = reader_open(&reader);
-    if (reader.log_profile == LOG_UNSUPPORTED)
+    if (reader.log_profile == ER_LOG_UNSUPPORTED)
         detail = "The Apple Log source has an unknown or conflicting profile";
     else if (reader.stream && reader.stream->codecpar->codec_id == AV_CODEC_ID_PRORES_RAW)
         detail = "ProRes RAW source images are unavailable";
@@ -760,7 +777,7 @@ GPtrArray *er_source_frames_read(const char *local_path, const double *times, gu
             *frame = *previous;
             frame->rgba = g_bytes_ref(frame->rgba);
         } else {
-            detail = reader.log_profile != LOG_NONE ? "Could not convert the Apple Log source with these color tags"
+            detail = reader.log_profile != ER_LOG_NONE ? "Could not convert the Apple Log source with these color tags"
                                                     : "Could not convert the source picture to SDR RGB";
             status = convert_frame(&reader, max_side, frame);
         }

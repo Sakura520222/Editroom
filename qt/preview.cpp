@@ -255,6 +255,11 @@ void PreviewWorker::drainPlayback()
 {
     if (!playingGraph_)
         return;
+    if (er_media_color_failed(playingGraph_)) {
+        stopPlayback();
+        Q_EMIT playbackFailed(playingRequest_, tr("Could not decode the preview frame."));
+        return;
+    }
     const bool rendered = playingGraph_ == renderedGraph_.get();
     const bool proxy = rendered || playingGraph_ == scrubGraph_.get();
     gboolean ended = FALSE;
