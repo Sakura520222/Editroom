@@ -63,7 +63,7 @@ jobs:
           update: true
           install: patch tar gzip curl
           pacboy: >-
-            gcc:p cmake:p ninja:p pkgconf:p python:p qt6-base:p qt6-declarative:p qt6-tools:p qt6-translations:p pango:p json-glib:p gdk-pixbuf2:p libarchive:p
+            gcc:p cmake:p ninja:p pkgconf:p python:p qt6-base:p qt6-declarative:p qt6-tools:p qt6-translations:p cppwinrt:p pango:p json-glib:p gdk-pixbuf2:p libarchive:p
             mlt:p ffmpeg:p fftw:p libebur128:p sdl2-compat:p libxml2:p
       - name: Build MLT with the frame ownership fix
         run: |

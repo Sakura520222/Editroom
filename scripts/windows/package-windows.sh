@@ -135,12 +135,13 @@ test_runners+=(editroom_mlt_preview_test)
 if [[ $frontend == qt ]]; then
     copy_binary "$app/editroom_qt.exe" "$bundle/bin/editroom_qt.exe"
     stage_qt
+    install -D "$app/share/editroom/yolox_nano.onnx" "$bundle/share/editroom/yolox_nano.onnx"
     test_runners+=(editroom_qt_tests editroom_qt_scrubbing_test editroom_qt_media_edit_test
                    editroom_qt_source_preview_test editroom_qt_audio_scrub_test
                    editroom_qt_mcp_export_test editroom_qt_mcp_images_test editroom_qt_mcp_timeline_test
                    editroom_qt_mcp_project_test editroom_qt_mcp_edits_test
                    editroom_qt_mcp_effects_test editroom_qt_media_analysis_test
-                   editroom_qt_mcp_analysis_test editroom_qt_mcp_auto_edit_test)
+                   editroom_qt_mcp_analysis_test editroom_qt_mcp_auto_edit_test editroom_qt_scene_search_test)
     mkdir -p "$stage/fixtures"
     cp "$repo/tests/fixtures/analysis/"{nasa-astronaut.jpg,README.md} "$stage/fixtures/"
 else
@@ -239,6 +240,9 @@ git -C "$repo" rev-parse HEAD > "$bundle/BUILD-REVISION.txt"
 if [[ $frontend == qt ]]; then
     cp "$repo/Vendor/libfacedetection/LICENSE" "$bundle/licenses/libfacedetection-BSD-3-Clause.txt"
     cp "$repo/Vendor/libfacedetection/README.editroom.md" "$bundle/licenses/libfacedetection-SOURCE.md"
+    cp "$repo/Vendor/yolox/LICENSE" "$bundle/licenses/YOLOX-Apache-2.0.txt"
+    cp "$repo/Vendor/yolox/README.editroom.md" "$bundle/licenses/YOLOX-SOURCE.md"
+    cp "$repo/Vendor/yolox/CPPWinRT-MIT.txt" "$bundle/licenses/CPPWinRT-MIT.txt"
     mkdir -p "$sources/Vendor"
     cp -R "$repo/Vendor/libfacedetection" "$sources/Vendor/"
     cp "$repo/scripts/windows/portable-qt-readme.txt" "$bundle/README.txt"

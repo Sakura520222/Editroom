@@ -31,6 +31,8 @@ class QtMediaWatch;
 class QtAudioAnalysis;
 class QtSourcePreview;
 class QtMcp;
+class SceneLibrary;
+struct SceneEntry;
 class QtWorkspaceRecovery;
 class EditorSessions;
 struct TranscriptKey;
@@ -91,6 +93,7 @@ class EditorController final : public QObject {
     Q_PROPERTY(QString selectedAssetId READ selectedAssetId NOTIFY selectionChanged FINAL)
     Q_PROPERTY(QVariantList assets READ assets NOTIFY modelsChanged FINAL)
     Q_PROPERTY(QVariantList mediaFolders READ mediaFolders NOTIFY modelsChanged FINAL)
+    Q_PROPERTY(quint64 sceneIndexRevision READ sceneIndexRevision NOTIFY sceneIndexChanged FINAL)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY modelsChanged FINAL)
     Q_PROPERTY(QVariantList markers READ markers NOTIFY modelsChanged FINAL)
     Q_PROPERTY(QVariantList captionTimeline READ captionTimeline NOTIFY modelsChanged FINAL)
@@ -199,6 +202,8 @@ public:
     Q_INVOKABLE bool saveProject(const QUrl &file);
     Q_INVOKABLE void importMedia(const QVariantList &urls);
     Q_INVOKABLE QVariantList mediaEntries(const QString &folder, const QString &search) const;
+    quint64 sceneIndexRevision() const;
+    const SceneEntry *sceneEntry(const QString &path) const;
     Q_INVOKABLE QVariantMap mediaForClip(const QString &id) const;
     Q_INVOKABLE void refreshMedia();
     Q_INVOKABLE void relinkMedia(const QString &id, const QUrl &replacement);
@@ -274,6 +279,7 @@ public:
     Q_INVOKABLE bool setTranscriptionRuntime(const QUrl &cliFile, const QUrl &modelFile, const QString &language);
 
 Q_SIGNALS:
+    void sceneIndexChanged();
     void documentChanged();
     void clipboardChanged();
     void statusChanged();
@@ -427,6 +433,7 @@ private:
     bool m_previewBusy = false;
     bool m_foreground = true;
     std::shared_ptr<QtMcp> m_mcp;
+    std::unique_ptr<SceneLibrary> m_scenes;
     std::unique_ptr<QtWorkspaceRecovery> m_workspace;
     std::unique_ptr<QtTranscription> m_transcription;
     QUuid m_recognitionDocument;

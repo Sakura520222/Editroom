@@ -2,6 +2,7 @@
 #include "audio_analysis.hpp"
 #include "media_watch.hpp"
 #include "preview.hpp"
+#include "scene_library.hpp"
 #include "scrub_cache.hpp"
 #include "source_preview.hpp"
 
@@ -160,6 +161,7 @@ QVariantList EditorController::mediaEntries(const QString &folder, const QString
 {
     QVariantList entries;
     const QString query = search.trimmed();
+    const auto terms = sceneTerms(query);
     if (folder.isEmpty() && query.isEmpty())
         entries = mediaFolders();
     QSet<QString> children;
@@ -168,7 +170,8 @@ QVariantList EditorController::mediaEntries(const QString &folder, const QString
         const QString path = asset.value(QStringLiteral("path")).toString();
         const QString name = asset.value(QStringLiteral("name")).toString();
         if (!query.isEmpty()) {
-            if (name.contains(query, Qt::CaseInsensitive))
+            if (name.contains(query, Qt::CaseInsensitive) ||
+                (!terms.isEmpty() && sceneMatches(name, sceneEntry(path), terms, true)))
                 entries.append(asset);
         } else if (folder.isEmpty()) {
             if (!er_project_linked_folder(m_project.get(), path.toUtf8().constData()))
@@ -202,6 +205,10 @@ QVariantList EditorController::mediaEntries(const QString &folder, const QString
     return entries;
 }
 
+quint64 EditorController::sceneIndexRevision() const { return m_scenes->revision(); }
+
+const SceneEntry *EditorController::sceneEntry(const QString &path) const { return m_scenes->entry(path); }
+
 QVariantMap EditorController::mediaForClip(const QString &id) const
 {
     const auto *asset = er_project_asset_for_clip(m_project.get(), id.toUtf8().constData());
@@ -217,6 +224,7 @@ void EditorController::syncMediaWatch()
 {
     QStringList folders, hidden;
     QHash<QString, QString> assets;
+    QList<AnalysisSource> scenes;
     QSet<QString> roots;
     for (guint i = 0; i < m_project->folders->len; ++i) {
         const auto *folder = static_cast<const ErMediaFolder *>(m_project->folders->pdata[i]);
@@ -226,12 +234,15 @@ void EditorController::syncMediaWatch()
     for (guint i = 0; i < m_project->assets->len; ++i) {
         const auto *asset = static_cast<const ErAsset *>(m_project->assets->pdata[i]);
         assets.insert(text(asset->id), text(asset->path));
+        if (asset->kind != ER_MEDIA_AUDIO)
+            scenes.append({text(asset->path), asset->kind, asset->kind == ER_MEDIA_IMAGE ? 1.0 : asset->duration});
     }
     for (guint i = 0; i < m_project->hidden_media->len; ++i)
         hidden.append(text(static_cast<const char *>(m_project->hidden_media->pdata[i])));
     m_unavailableFolders.intersect(roots);
     m_unavailableAssets.removeIf([&](QHash<QString, QString>::iterator it) { return assets.value(it.key()) != it.value(); });
     m_mediaWatch->setSources(folders, assets, hidden);
+    m_scenes->setSources(std::move(scenes));
 }
 
 void EditorController::refreshMedia()
@@ -330,6 +341,7 @@ void EditorController::finishMediaRepair()
             }
         }
         m_audioAnalysis->invalidate(changedWaveforms);
+        m_scenes->invalidate(changedWaveforms);
         if (changed) {
             if (result.reload) {
                 commitMediaUpdate(std::move(update), false, tr("Media reloaded"));
@@ -445,6 +457,7 @@ void EditorController::applyMediaChanges()
     }
     m_mediaWatch->acknowledge(changes);
     m_audioAnalysis->invalidate(changedWaveforms);
+    m_scenes->invalidate(changedWaveforms);
     if (changed) {
         commitMediaUpdate(std::move(update), false, tr("Media updated from disk"));
     } else {

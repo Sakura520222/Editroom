@@ -46,7 +46,7 @@ jobs:
             dlfcn:p libiconv:p libexif:p fontconfig:p gdk-pixbuf2:p
             dav1d:p opus:p libvorbis:p libvpx:p libass:p freetype:p
             fribidi:p harfbuzz:p zimg:p zlib:p lerc:p libdeflate:p libjpeg-turbo:p libwebp:p xz:p zstd:p
-            ffmpeg:p python:p qt6-base:p qt6-declarative:p qt6-tools:p qt6-translations:p libarchive:p
+            ffmpeg:p python:p qt6-base:p qt6-declarative:p qt6-tools:p qt6-translations:p cppwinrt:p libarchive:p
       - name: Identify build revision
         id: version
         run: |

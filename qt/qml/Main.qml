@@ -947,6 +947,8 @@ ApplicationWindow {
                         spacing: 2
                         ScrollBar.vertical: ScrollBar {}
                         model: {
+                            if (search.text.length)
+                                window.backend.sceneIndexRevision
                             return window.backend.assets.length || window.backend.mediaFolders.length
                                 ? window.backend.mediaEntries(window.libraryFolder, search.text) : []
                         }

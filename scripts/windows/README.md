@@ -8,6 +8,8 @@ Qt Quick 前端使用同一个 C17 核心。UCRT64 的 `mingw-w64-ucrt-x86_64-qt
 
 Qt 的 Windows 更新安装夹具测试使用 UCRT64 的 `libarchive` 包，解包、替换、启动与回滚均在测试自建的临时目录内执行。Windows 应用的运行时依赖以打包脚本生成的 DLL 清单为准。
 
+Windows Qt 构建另外需要 `mingw-w64-ucrt-x86_64-cppwinrt` 头文件。素材场景索引使用系统自带的 Windows ML 和随包模型。[模型来源与覆盖范围](../../Vendor/yolox/README.editroom.md)
+
 ```bash
 cmake -S . -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Release -DER_BUILD_QT=ON -DER_BUILD_GTK=OFF
 cmake --build build/qt

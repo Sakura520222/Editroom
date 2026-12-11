@@ -3,6 +3,7 @@
 
 #include "transcript_cache.hpp"
 #include "transcription.hpp"
+#include "scene_library.hpp"
 
 #include <QHash>
 #include <QJsonObject>
@@ -21,6 +22,8 @@ struct SpeechAsset {
     QString id, name, path;
     double duration = 0;
     bool hasAudio = false;
+    bool hasVisual = false;
+    std::optional<SceneEntry> scene;
 };
 
 class SpeechLibrary final : public QObject

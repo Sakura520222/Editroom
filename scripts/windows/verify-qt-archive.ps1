@@ -118,6 +118,9 @@ try {
         @{ Runner = 'editroom_qt_media_analysis_test'; Arguments = @($ffmpeg, $portrait) },
         @{ Runner = 'editroom_qt_mcp_analysis_test'; Arguments = @($ffmpeg, $app, $portrait) }
     )
+    if (Test-Path -LiteralPath (Join-Path $BuildDirectory 'editroom_qt_scene_search_test.exe')) {
+        $regressions += @{ Runner = 'editroom_qt_scene_search_test'; Arguments = @($ffmpeg, $portrait) }
+    }
     foreach ($regression in $regressions) {
         $runner = Join-Path $bin ($regression.Runner + '.exe')
         Copy-Item -LiteralPath (Join-Path $BuildDirectory ($regression.Runner + '.exe')) -Destination $runner

@@ -26,16 +26,19 @@ QJsonObject transcriptStatus(const SpeechAsset &asset, const QString &status, co
 QJsonObject findMedia(const QList<SpeechAsset> &assets, const QString &shows, const QString &said,
                       const SpeechRuntime &runtime, const QtTranscriptCache &cache)
 {
-    const QStringList ignored{"a", "an", "the", "of", "in", "on", "at", "with"};
-    QStringList terms = shows.toCaseFolded().split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-    terms.removeIf([&ignored](const QString &term) { return ignored.contains(term); });
+    const auto terms = sceneTerms(shows);
     QJsonArray found;
-    int unindexedSpeech = 0;
+    int unindexedSpeech = 0, unindexedScenes = 0;
     for (const auto &asset : assets) {
-        if (!std::all_of(terms.cbegin(), terms.cend(), [&](const QString &term) {
-                return asset.name.contains(term, Qt::CaseInsensitive);
-            }))
-            continue;
+        const SceneEntry *scene = nullptr;
+        if (!terms.isEmpty()) {
+            if (asset.scene && asset.scene->current())
+                scene = &*asset.scene;
+            else if (asset.hasVisual)
+                ++unindexedScenes;
+            if (!sceneMatches(asset.name, scene, terms))
+                continue;
+        }
         QJsonArray spoken;
         if (!said.isEmpty()) {
             if (!asset.hasAudio)
@@ -51,6 +54,9 @@ QJsonObject findMedia(const QList<SpeechAsset> &assets, const QString &shows, co
                 continue;
         }
         QJsonObject hit{{QStringLiteral("asset_id"), asset.id}, {QStringLiteral("name"), asset.name}};
+        const auto tags = sceneMatchesJson(scene, terms);
+        if (!tags.isEmpty())
+            hit.insert(QStringLiteral("shows"), tags);
         if (!said.isEmpty())
             hit.insert(QStringLiteral("said"), spoken);
         found.append(hit);
@@ -58,8 +64,8 @@ QJsonObject findMedia(const QList<SpeechAsset> &assets, const QString &shows, co
     QJsonObject result{{QStringLiteral("found"), found},
                        {QStringLiteral("times"), QStringLiteral("Seconds in each file, like source_start.")}};
     QStringList notes;
-    if (!shows.isEmpty())
-        notes.append(QStringLiteral("Visual search uses asset names. Scene indexing is unavailable."));
+    if (unindexedScenes)
+        notes.append(QStringLiteral("%1 visual assets do not have a current scene index yet.").arg(unindexedScenes));
     if (unindexedSpeech)
         notes.append(QStringLiteral("%1 matching sound assets do not have a current cached transcript.").arg(unindexedSpeech));
     if (!notes.isEmpty())

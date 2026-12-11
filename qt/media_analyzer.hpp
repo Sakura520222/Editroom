@@ -12,6 +12,8 @@ struct AnalysisSource {
     QString path;
     ErMediaKind kind = ER_MEDIA_VIDEO;
     double duration = 0;
+
+    bool operator==(const AnalysisSource &) const = default;
 };
 
 struct FrameMeasure {

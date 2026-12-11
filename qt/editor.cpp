@@ -1,4 +1,5 @@
 #include "editor.hpp"
+#include "scene_library.hpp"
 #include "audio_analysis.hpp"
 #include "audio_scrub.hpp"
 #include "mcp.hpp"
@@ -122,8 +123,10 @@ EditorController::EditorController(std::shared_ptr<PreviewStore> preview, QObjec
       m_previewThread(services.previewThread ? services.previewThread : std::make_shared<PreviewThread>()),
       m_scrubCache(services.scrubCache),
       m_mcp(services.mcp ? services.mcp : std::make_shared<QtMcp>(*this)),
+      m_scenes(std::make_unique<SceneLibrary>()),
       m_transcription(std::make_unique<QtTranscription>())
 {
+    connect(m_scenes.get(), &SceneLibrary::changed, this, &EditorController::sceneIndexChanged);
     connect(m_clipboard.get(), &EditorClipboard::changed, this, &EditorController::clipboardChanged);
     m_mediaWatch = std::make_unique<QtMediaWatch>();
     m_mediaWatch->setActive(true);
@@ -417,6 +420,7 @@ void EditorController::setForeground(bool foreground)
     if (m_foreground == foreground)
         return;
     m_foreground = foreground;
+    m_scenes->setActive(foreground && !m_playing);
     m_mediaWatch->setActive(foreground);
     m_audioAnalysis->setSources(m_project.get(), foreground);
     if (!foreground) {
@@ -558,6 +562,7 @@ void EditorController::setPlaying(bool value)
     if (m_playing == value)
         return;
     m_playing = value;
+    m_scenes->setActive(m_foreground && !value && !m_scrubbing);
     resetAudioMeters();
     if (m_foreground && m_scrubCache)
         m_scrubCache->setPlaybackActive(value);
@@ -670,6 +675,7 @@ void EditorController::refreshProject()
     invalidateScrubAudio();
     ++m_modelGeneration;
     m_scrubbing = false;
+    m_scenes->setActive(m_foreground && !m_playing);
     clearSkim();
     m_previewSnapshot.reset();
     setPlaying(false);
@@ -1034,6 +1040,7 @@ void EditorController::scrubTo(double seconds)
         return;
     if (!m_scrubbing) {
         m_scrubbing = true;
+        m_scenes->setActive(false);
         m_firstScrubRequest = m_requestId + 1;
         if (m_scrubCache)
             refreshScrubPaths();
@@ -1048,6 +1055,7 @@ void EditorController::finishScrub()
 {
     if (m_scrubbing) {
         m_scrubbing = false;
+        m_scenes->setActive(m_foreground && !m_playing);
         silenceScrubAudio();
         requestPreview();
         QMetaObject::invokeMethod(this, &EditorController::applyMediaChanges, Qt::QueuedConnection);

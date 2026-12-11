@@ -1,4 +1,5 @@
 #include "mcp.hpp"
+#include "editor.hpp"
 #include "speech_library.hpp"
 
 #include <QJsonDocument>
@@ -10,7 +11,8 @@ using SpeechReply = std::shared_ptr<SpeechLibrary::Reply>;
 SpeechAsset describe(const ErAsset &asset)
 {
     return {QString::fromUtf8(asset.id), QString::fromUtf8(asset.name), QString::fromUtf8(asset.path),
-            asset.duration, asset.kind == ER_MEDIA_AUDIO || (asset.kind == ER_MEDIA_VIDEO && asset.has_audio)};
+            asset.duration, asset.kind == ER_MEDIA_AUDIO || (asset.kind == ER_MEDIA_VIDEO && asset.has_audio),
+            asset.kind != ER_MEDIA_AUDIO, {}};
 }
 
 gpointer wrap(SpeechReply reply, GError **error)
@@ -44,9 +46,16 @@ gpointer QtMcp::searchMedia(gpointer self, const ErMcpState *state, const char *
     }
     QList<SpeechAsset> assets;
     assets.reserve(state->project->assets->len);
-    for (guint i = 0; i < state->project->assets->len; ++i)
-        assets.append(describe(*static_cast<const ErAsset *>(state->project->assets->pdata[i])));
-    return wrap(mcp.m_speech->search(std::move(assets), QString::fromUtf8(shows), QString::fromUtf8(said)), error);
+    const QString visualQuery = QString::fromUtf8(shows);
+    for (guint i = 0; i < state->project->assets->len; ++i) {
+        auto asset = describe(*static_cast<const ErAsset *>(state->project->assets->pdata[i]));
+        if (asset.hasVisual && !visualQuery.isEmpty()) {
+            if (const auto *scene = mcp.m_editor->sceneEntry(asset.path))
+                asset.scene = *scene;
+        }
+        assets.append(std::move(asset));
+    }
+    return wrap(mcp.m_speech->search(std::move(assets), visualQuery, QString::fromUtf8(said)), error);
 }
 
 gboolean QtMcp::transcriptPoll(gpointer job, JsonNode **result, GError **error)

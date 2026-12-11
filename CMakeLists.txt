@@ -106,6 +106,7 @@ if(ER_BUILD_QT)
         qt/export_queue.cpp qt/export_queue.hpp qt/updates.cpp qt/updates.hpp
         qt/editor_sessions.cpp qt/editor_sessions.hpp qt/transcription.cpp qt/transcription.hpp
         qt/transcript_cache.cpp qt/transcript_cache.hpp qt/speech_library.cpp qt/speech_library.hpp
+        qt/scene_library.cpp qt/scene_library.hpp qt/scene_detector.cpp
         qt/platform_open.cpp qt/platform_open.hpp qt/scrub_cache.cpp qt/scrub_cache.hpp
         qt/media_edit.cpp qt/media_watch.cpp qt/media_watch.hpp qt/source_preview.cpp qt/source_preview.hpp
         qt/playback_preview.cpp qt/timeline_preview.cpp qt/timeline_preview.hpp qt/audio_scrub.cpp qt/audio_scrub.hpp
@@ -118,6 +119,18 @@ if(ER_BUILD_QT)
     target_compile_definitions(editroom_qt_controller PUBLIC QT_NO_KEYWORDS)
     target_link_libraries(editroom_qt_controller PUBLIC editroom_core Qt6::Quick Qt6::Concurrent Qt6::Network
                                                   PRIVATE SDL2::SDL2 editroom_face_detector)
+    if(WIN32)
+        find_path(ER_CPPWINRT_INCLUDE_DIR winrt/Windows.AI.MachineLearning.h REQUIRED)
+        target_include_directories(editroom_qt_controller SYSTEM PRIVATE "${ER_CPPWINRT_INCLUDE_DIR}")
+        target_link_libraries(editroom_qt_controller PRIVATE runtimeobject ole32 oleaut32)
+        set(scene_model "${CMAKE_CURRENT_SOURCE_DIR}/Vendor/yolox/yolox_nano.onnx")
+        file(SHA256 "${scene_model}" scene_model_sha256)
+        if(NOT scene_model_sha256 STREQUAL "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d")
+            message(FATAL_ERROR "The YOLOX Nano scene model checksum does not match the pinned release.")
+        endif()
+        configure_file("${scene_model}" "share/editroom/yolox_nano.onnx" COPYONLY)
+        install(FILES "${scene_model}" DESTINATION share/editroom)
+    endif()
     qt_add_executable(editroom_qt qt/main.cpp)
     target_link_libraries(editroom_qt PRIVATE editroom_qt_controller Qt6::QuickControls2)
     install(TARGETS editroom_qt RUNTIME DESTINATION bin BUNDLE DESTINATION .)
@@ -349,6 +362,18 @@ if(BUILD_TESTING)
             if(ER_WINDOWS_RELEASE)
                 set_property(TEST editroom_qt_media_analysis_test editroom_qt_mcp_analysis_test APPEND PROPERTY ENVIRONMENT
                     "MLT_REPOSITORY=${MLT_PREFIX}/lib/mlt" "MLT_DATA=${MLT_PREFIX}/share/mlt")
+            endif()
+            if(WIN32)
+                qt_add_executable(editroom_qt_scene_search_test tests/qt_scene_search.cpp)
+                target_link_libraries(editroom_qt_scene_search_test PRIVATE editroom_qt_controller)
+                add_test(NAME editroom_qt_scene_search_test COMMAND editroom_qt_scene_search_test
+                    "${FFMPEG_PROGRAM}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/analysis/nasa-astronaut.jpg")
+                set_tests_properties(editroom_qt_scene_search_test PROPERTIES TIMEOUT 180
+                    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;SDL_AUDIODRIVER=dummy")
+                if(ER_WINDOWS_RELEASE)
+                    set_property(TEST editroom_qt_scene_search_test APPEND PROPERTY ENVIRONMENT
+                        "MLT_REPOSITORY=${MLT_PREFIX}/lib/mlt" "MLT_DATA=${MLT_PREFIX}/share/mlt")
+                endif()
             endif()
             add_executable(editroom_qt_long_gop_test tests/qt_long_gop.cpp)
             target_link_libraries(editroom_qt_long_gop_test PRIVATE editroom_qt_controller)
