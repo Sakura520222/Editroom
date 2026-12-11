@@ -40,7 +40,8 @@ $oldEnvironment = @{}
 $names = @('PATH', 'MSYSTEM', 'MLT_REPOSITORY', 'MLT_DATA', 'MLT_PROFILES_PATH',
     'GDK_PIXBUF_MODULE_FILE', 'GSETTINGS_SCHEMA_DIR', 'QTDIR', 'QT_PLUGIN_PATH',
     'QT_QPA_PLATFORM_PLUGIN_PATH', 'QML_IMPORT_PATH', 'QML2_IMPORT_PATH',
-    'SDL_AUDIODRIVER', 'QT_QPA_PLATFORM', 'QT_QUICK_BACKEND', 'QT_FORCE_STDERR_LOGGING')
+    'SDL_AUDIODRIVER', 'QT_QPA_PLATFORM', 'QT_QUICK_BACKEND', 'QT_FORCE_STDERR_LOGGING',
+    'EDITROOM_LANGUAGE')
 foreach ($name in $names) { $oldEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 
 function Invoke-Check([string]$Executable, [string[]]$Arguments, [string]$Name) {
@@ -123,6 +124,14 @@ try {
     }
     if (Test-Path -LiteralPath (Join-Path $BuildDirectory 'editroom_qt_agent_connect_test.exe')) {
         $regressions += @{ Runner = 'editroom_qt_agent_connect_test'; Arguments = @($app) }
+    }
+    if (Test-Path -LiteralPath (Join-Path $BuildDirectory 'editroom_qt_magic_test.exe')) {
+        $regressions += @{ Runner = 'editroom_qt_magic_test'; Arguments = @() }
+        foreach ($language in @('zh_CN', 'en_US')) {
+            $env:EDITROOM_LANGUAGE = $language
+            Invoke-Check $app @('--smoke-test', '--ui-test-output', (Join-Path $OutputDirectory "ui-$language")) "magic-window-$language"
+        }
+        Remove-Item Env:EDITROOM_LANGUAGE
     }
     foreach ($regression in $regressions) {
         $runner = Join-Path $bin ($regression.Runner + '.exe')
